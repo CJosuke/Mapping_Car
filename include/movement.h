@@ -1,0 +1,28 @@
+#pragma once
+
+#include <Arduino.h>
+
+namespace movement
+{
+    enum class WheelDirection : int8_t
+    {
+        REVERSE = -1,
+        STOP = 0,
+        FORWARD = 1
+    };
+
+    struct DrivePins
+    {
+        uint8_t rightIn1;
+        uint8_t rightIn2;
+        uint8_t leftIn1;
+        uint8_t leftIn2;
+    };
+
+    void begin(const DrivePins &pins, uint32_t pwmFreq = 15000, uint8_t pwmBits = 8);
+
+    // Basic movement API requested: left wheel direction, right wheel direction, and power.
+    void moveBasic(WheelDirection leftWheel, WheelDirection rightWheel, uint8_t power);
+
+    void stop();
+} // namespace movement
