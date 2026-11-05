@@ -85,7 +85,7 @@ On the PCB, this appears as:
 
 - 3.3V -> A1
 - GND -> A10 / Z11
-- VIN -> Z13
+- VIN -> Z13/ Z14/ Z15
 - V+ -> 5V positive rail
 - V- -> 5V ground rail
 
@@ -182,33 +182,3 @@ Those board aliases correspond to the robot’s main functions:
 - board-local routing
 
 The lidar and lidar scan motor remain separate and should not be added to this custom PCB mapping sheet.
-
-## 8. Unclear labels still marked for physical verification
-
-The sketch still has a few labels that are hard to read, and they should remain marked as placeholders until verified on the real board:
-
-- GPIO 0 -> ???
-- GPIO 2 -> ???
-- GPIO 4 -> ???
-- GPIO 12 -> ???
-- GPIO 13 -> ???
-- GPIO 15 -> ???
-- GPIO 16 -> ???
-- GPIO 17 -> ???
-
-These are not the active robot mapping pins for the current board design and should not be treated as part of the final PCB logic until confirmed.
-
-## 9. Safety notes
-
-- Use a proper motor supply for the wheel motors; do not power them from the ESP32 logic rail.
-- Keep grounds common between the ESP32, H-bridge, IMU, and external modules.
-- If the speaker is not a piezo buzzer, use a transistor or amplifier stage.
-- Treat all board labels as PCB-local aliases unless they are confirmed against the real hardware.
-
-## 10. Source references
-
-- Firmware pin definitions: src/main.cpp
-- Hardware overview: README.md
-- Uploaded PCB sketch: board photo in the workspace
-
-This is the current working board map based on the final information added to the photo and the code’s actual runtime pin assignments.
