@@ -1,184 +1,104 @@
-# MAPril Custom PCB Wiring Map
+# MAPril Hardware Wiring
 
-This document captures the board-level wiring for the custom PCB created for the MAPril robot. The goal is to keep the board net names and the actual ESP32 GPIO assignments separate so it is clear which labels belong to the PCB and which belong to the firmware.
+This document is the current source of truth for the robot hardware wiring. The ESP32 GPIO numbers are the authoritative mapping; they are the values used by the firmware in this project.
 
-## 1. Scope of this board
+The purpose of this file is to match each real GPIO pin to the physical hardware device it is connected to.
 
-This PCB is the controller and driver board for the robot core functions:
+## 1. Power and common ground
 
-- wheel motor control
-- speaker output
-- IMU interface
-- board-level power routing
-- MCU pin aliases for the custom layout
+- 3.3V rail -> ESP32 3V3 and IMU logic rail
+- GND -> ESP32 GND, IMU GND, speaker return, and shared low-side ground for electronics
+- Motor supply -> H-bridge motor power input
+- Motor ground -> shared ground with ESP32 and logic rail
 
-The lidar sensor and the lidar scan motor are not part of this PCB and are intentionally wired separately. Their GPIO assignments remain in the firmware, but they are not routed through this custom board.
+Important: the motor power supply should not be connected directly to the ESP32 logic rails. The motor supply and logic ground must share a common ground, but the motor power should be kept separate from the 3.3V supply.
 
-## 2. Logic behind the mapping
+## 2. Drive motors
 
-The custom PCB is not a raw ESP32 breakout. It is a physical alias layer: the board assigns cleaner names like A3, A6, Z3, A16, and A17 to the ESP32 pins so the wiring is easier to follow on the PCB.
+These are connected directly to the ESP32 GPIO outputs and are driven by the H-bridge.
 
-The firmware still uses the real GPIO numbers. The board labels only help a hardware builder understand where each signal lands physically on the PCB.
+| GPIO    | Device      | Connection      |
+| ------- | ----------- | --------------- |
+| GPIO 26 | Right motor | Right motor IN1 |
+| GPIO 27 | Right motor | Right motor IN2 |
+| GPIO 32 | Left motor  | Left motor IN1  |
+| GPIO 14 | Left motor  | Left motor IN2  |
 
-In short:
+These four pins are the wheel drive control lines used by the robot motion code.
 
-- firmware pin: GPIO 26
-- PCB alias: A3
-- actual function: right motor drive line
+## 3. IMU
 
-## 3. MCU pin alias map from the actual board drawing
+The IMU is connected over I2C.
 
-These are the pin assignments written on the PCB sketch under the MCU section:
+| GPIO    | Device  | Connection |
+| ------- | ------- | ---------- |
+| GPIO 21 | MPU6050 | SDA        |
+| GPIO 22 | MPU6050 | SCL        |
+| 3.3V    | MPU6050 | VCC        |
+| GND     | MPU6050 | GND        |
 
-- GPIO 26 -> A3
-- GPIO 27 -> A6
-- GPIO 32 -> Z3
-- GPIO 14 -> Z8
-- GPIO 25 -> Z10
-- GPIO 22 -> A16
-- GPIO 21 -> A17
-- 3.3V -> A1
-- GND -> A10
-- GND -> Z11
-- VIN -> Z13
+The firmware initializes the IMU using `Wire.begin()` with the ESP32 default I2C bus and reads the sensor at address `0x68`.
 
-These are the core board aliases that define the custom PCB layout.
+## 4. Speaker
 
-## 4. Firmware pin assignments used by the code
+| GPIO    | Device  | Connection             |
+| ------- | ------- | ---------------------- |
+| GPIO 25 | Speaker | signal / positive lead |
+| GND     | Speaker | return / negative lead |
 
-This is the actual ESP32 GPIO map currently used by the software in the project.
+Use a transistor or driver stage if the speaker load is larger than a small buzzer-style piezo or if the current draw is not safe for direct GPIO drive.
 
-### 4.1 Drive motors
+## 5. TF-Luna lidar
 
-- Right motor IN1 -> GPIO 26
-- Right motor IN2 -> GPIO 27
-- Left motor IN1 -> GPIO 32
-- Left motor IN2 -> GPIO 14
+The lidar is wired as a UART sensor.
 
-These four pins are the core motion outputs and are the ones most directly mapped to the board aliases above.
+| GPIO                 | Device  | Connection                        |
+| -------------------- | ------- | --------------------------------- |
+| GPIO 16              | TF-Luna | RX (connected to ESP32 TX line)   |
+| GPIO 17              | TF-Luna | TX (connected to ESP32 RX line)   |
+| 5V / 3.3V per module | TF-Luna | power, depending on module rating |
+| GND                  | TF-Luna | ground                            |
 
-### 4.2 Speaker
+The current project uses UART2 and a 115200 baud connection.
 
-- Speaker signal -> GPIO 25
-- Speaker ground -> common GND
+## 6. Lidar scan motor (stepper)
 
-On the PCB, that reads as:
+The scan/mast motor is currently configured as a 4-wire stepper and is wired independently from the wheel motors.
 
-- GPIO 25 -> Z10
-- speaker negative -> A11
+| GPIO    | Device          | Connection    |
+| ------- | --------------- | ------------- |
+| GPIO 18 | Stepper phase A | coil A        |
+| GPIO 19 | Stepper phase B | coil B        |
+| GPIO 23 | Stepper phase C | coil C        |
+| GPIO 4  | Stepper phase D | coil D        |
+| GND     | Stepper driver  | common ground |
 
-### 4.3 IMU (I2C)
+This is the current provisional mapping used by the scan motor code. It is treated as a separate hardware block rather than a PCB net alias list.
 
-- SDA -> GPIO 21
-- SCL -> GPIO 22
-- VCC -> 3.3V
-- GND -> common GND
+## 7. Full current GPIO map
 
-On the PCB, this appears as:
+| GPIO    | Hardware device |
+| ------- | --------------- |
+| GPIO 26 | Right motor IN1 |
+| GPIO 27 | Right motor IN2 |
+| GPIO 32 | Left motor IN1  |
+| GPIO 14 | Left motor IN2  |
+| GPIO 25 | Speaker         |
+| GPIO 21 | IMU SDA         |
+| GPIO 22 | IMU SCL         |
+| GPIO 16 | TF-Luna RX      |
+| GPIO 17 | TF-Luna TX      |
+| GPIO 18 | Lidar stepper A |
+| GPIO 19 | Lidar stepper B |
+| GPIO 23 | Lidar stepper C |
+| GPIO 4  | Lidar stepper D |
 
-- GPIO 21 -> A17
-- GPIO 22 -> A16
-- 3.3V -> A1
-- IMU ground -> Z10
+## 8. Wiring notes
 
-### 4.4 Power and common rails
+- The ESP32 GPIO numbers are the source of truth.
+- PCB net names such as A3, A16, Z3, etc. are not the authoritative wiring reference for the software.
+- The robot should have one shared ground between the ESP32 electronics and the motor power stage.
+- The motor supply should be capable of the required current and should be protected against short conditions.
+- Lidar and stepper wiring should be verified on the bench before full motion tests.
 
-- 3.3V -> A1
-- GND -> A10 / Z11
-- VIN -> Z13/ Z14/ Z15
-- V+ -> 5V positive rail
-- V- -> 5V ground rail
-
-## 5. Board-level notes written on the PCB sketch
-
-These notes describe the local naming used by the custom board itself.
-
-### 5.1 Motor driver / H-bridge labels
-
-From the board notes:
-
-- RI -> right input
-- RO -> right output
-- LI -> left input
-- LO -> left output
-
-The board layout appears to map the H-bridge signals like this:
-
-- 1 / 16 -> A1
-- 2 -> A3
-- 3 -> RI
-- 6 -> RO
-- 10 -> Z8
-- 11 -> LO
-- 12 -> A10
-- 14 -> LI
-- 15 -> Z3
-
-Some of the smaller labels are difficult to read in the photo, so the values above should be treated as the current understood board net names rather than a guaranteed final netlist.
-
-### 5.2 IMU mapping notes
-
-From the board sketch:
-
-- 1 -> A1
-- 2 -> Z10
-- 3 -> A16
-- 4 -> A17
-
-This matches the IMU wiring intended for:
-
-- power
-- ground
-- SCL
-- SDA
-
-### 5.3 Speaker mapping notes
-
-From the board sketch:
-
-- Negative -> A11
-- Positive -> Z10
-
-This corresponds to the speaker signal and return path on the custom PCB.
-
-## 6. External modules intentionally kept off this PCB
-
-The following modules are not part of this custom PCB and should be treated as separate hardware blocks:
-
-### 6.1 TF-Luna lidar
-
-- Lidar RX -> GPIO 16
-- Lidar TX -> GPIO 17
-- UART -> 115200
-
-These lines remain in the firmware but are separate from the custom board and are wired externally.
-
-### 6.2 Lidar scan motor
-
-- Lidar scan motor IN1 -> GPIO 33
-- Lidar scan motor IN2 -> GPIO 13
-
-This motor is also a separate external module, not included in the board-specific mapping above.
-
-This distinction matters because the PCB is only the robot controller interface board. The lidar sensor and its scan motor are intentionally independent hardware pieces.
-
-## 7. Interpretation summary
-
-The clearest way to read the board is:
-
-- GPIO 26 = A3
-- GPIO 27 = A6
-- GPIO 32 = Z3
-- GPIO 14 = Z8
-- GPIO 25 = Z10
-- GPIO 22 = A16
-- GPIO 21 = A17
-
-Those board aliases correspond to the robot’s main functions:
-
-- motor control
-- speaker output
-- IMU bus
-- board-local routing
-
-The lidar and lidar scan motor remain separate and should not be added to this custom PCB mapping sheet.
+This document should be treated as the practical hardware map for assembly, debugging, and validation.

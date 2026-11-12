@@ -1,175 +1,94 @@
 # MAPril
 
-## Project Goal
+MAPril is a two-wheel ESP32 robot for motion, sensing, and map generation. The current build uses a differential-drive chassis, an IMU, a TF-Luna lidar, a scan stepper, and Bluetooth/USB command control.
 
-MAPril is a two-wheel ESP32 robot project focused on building a simple real-time environment map while driving.
+## Current hardware layout
 
-The platform combines:
+The project uses these active GPIO assignments in the firmware:
 
-- Differential drive using an H-bridge and two DC wheel motors
-- MPU6050 IMU for robot pose baseline and motion-relative tracking inputs
-- TF-Luna lidar for range measurements
-- A dedicated lidar scan motor (same controller) to sweep range data
-- A speaker for robot-style sound feedback (instead of OLED face animations)
-- Serial and Bluetooth command control
+| GPIO | Device      | Purpose         |
+| ---- | ----------- | --------------- |
+| 26   | Right motor | Right wheel IN1 |
+| 27   | Right motor | Right wheel IN2 |
+| 32   | Left motor  | Left wheel IN1  |
+| 14   | Left motor  | Left wheel IN2  |
+| 25   | Speaker     | audio output    |
+| 21   | IMU         | SDA             |
+| 22   | IMU         | SCL             |
+| 16   | TF-Luna     | RX              |
+| 17   | TF-Luna     | TX              |
+| 18   | Scan motor  | stepper phase A |
+| 19   | Scan motor  | stepper phase B |
+| 23   | Scan motor  | stepper phase C |
+| 4    | Scan motor  | stepper phase D |
 
-Primary objective:
+For the full wiring reference, see [WIRING.md](WIRING.md).
 
-- Convert robot motion + lidar scans into a reusable map data stream for navigation features that will be added later.
+## Current features
 
-## Current Implementation
+- Differential drive with independent left/right wheel control
+- IMU pose + heading tracking
+- TF-Luna distance measurements
+- Lidar scan motor control for sweep-style sampling
+- BluetoothSerial and USB serial input for commands
+- SPIFFS-based map session storage
+- CSV map dump over Bluetooth
 
-Current baseline in this repository includes:
+## Command set
 
-- Modular movement subsystem with a basic 3-parameter movement API
-  - left wheel direction
-  - right wheel direction
-  - speed/power
-- Controller logic parser with baseline command set:
-  - Motion: W, A, S, D
-  - Stop: X
-  - Speed: 1, 2, 3
-  - Sounds: J, M, T, C
-  - Mapping session toggle (start/stop): R
-  - Map dump over Bluetooth: P
-  - Help: H or ?
-- Speaker command module with robot-like sound profiles:
-  - Happy
-  - Mad
-  - Thinking
-  - Curious
-- MPU6050 module with:
-  - initialization
-  - initial zero calibration
-  - getX/getY/getZ access
-  - yaw estimate from gyro Z integration (heading for map transform)
-- TF-Luna lidar module with:
-  - frame parsing
-  - distance/signal/temperature reads
-- Lidar scan motor module:
-  - start
-  - move motor direction and speed
-  - stop
-- Mapping module:
-  - ingests lidar distance + IMU pose + lidar motor step index
-  - converts samples to 2D map points
-  - stores latest points in a rolling buffer
-    - persists map points to indexed session files (SPIFFS)
+The robot accepts single-character commands over both serial and Bluetooth:
 
-## Hardware Setup
+- W / A / S / D: forward, turn left, backward, turn right
+- X: stop
+- 1 / 2 / 3: speed level
+- J / M / T / C: sound effects
+- R: start/stop mapping session
+- P: dump map data over Bluetooth
+- H or ?: show help
 
-### 1) Core Controller
+## Build and upload
 
-- ESP32 development board (configured as esp32dev in PlatformIO)
+From the project root:
 
-### 2) Drive Motors and H-bridge
+```bash
+pio run
+pio run -t upload
+```
 
-- Two wheel motors (left/right)
-- Existing H-bridge driver (same one previously used)
+For monitoring:
 
-Default drive pin mapping in code:
+```bash
+pio device monitor -b 115200
+```
 
-- Right IN1: GPIO 26
-- Right IN2: GPIO 27
-- Left IN1: GPIO 32
-- Left IN2: GPIO 14
+## Bluetooth control
 
-Power notes:
+The robot advertises itself as `MAPril_Robot`.
 
-- Use a proper motor supply for the H-bridge/motors
-- Share ground between motor power, H-bridge, sensors, and ESP32
-- Do not power wheel motors from ESP32 5V/3V3 rails directly
+Connect with:
 
-### 3) MPU6050 (I2C)
+```bash
+blueutil --connect "MAPril_Robot"
+```
 
-Typical wiring:
+Then open a serial terminal at the device port, for example:
 
-- VCC -> 3V3 (or per your module specification)
-- GND -> GND
-- SDA -> ESP32 SDA
-- SCL -> ESP32 SCL
+```bash
+screen -S mapimu /dev/cu.MAPril_Robot 115200
+```
 
-This code initializes Wire with board-default I2C pins.
+## Map storage
 
-### 4) TF-Luna Lidar (UART)
+The project stores mapping sessions in the ESP32 SPIFFS filesystem using a session index and CSV point files:
 
-Default UART mapping:
+- `/map_session`
+- `/map_session_0001.csv` etc.
+- `/map_sessions.idx`
 
-- Lidar RX -> ESP32 TX2 (GPIO 17)
-- Lidar TX -> ESP32 RX2 (GPIO 16)
-- Baud: 115200
+When the robot is recording, it adds each lidar sample with IMU pose and scan metadata to the active session.
 
-Important:
+## Notes
 
-- Confirm voltage compatibility on UART lines (many TF-Luna modules are 5V powered but UART logic can vary by module/revision)
-
-### 5) Lidar Scan Motor (H-bridge channels)
-
-Default pin mapping:
-
-- Scan IN1: GPIO 33
-- Scan IN2: GPIO 13
-
-### 6) Speaker
-
-Default mapping:
-
-- Speaker pin: GPIO 25
-
-Use a transistor/amplifier stage if your speaker needs more current than a direct GPIO-safe buzzer style load.
-
-## Software Setup
-
-1. Install PlatformIO in VS Code.
-2. Open this folder:
-   - MAPril
-3. Build:
-   - pio run
-4. Upload:
-   - pio run -t upload
-5. Open monitor:
-   - pio device monitor -b 115200
-
-## Mapping Data Flow
-
-The map subsystem currently:
-
-- accepts lidar distance in cm
-- accepts IMU pose input (x, y, z, heading)
-- accepts lidar motor step index
-- computes a scan angle from step index
-- transforms local scan point into world XY
-- stores the resulting point for downstream planning/visualization
-- records only while mapping session is ON
-
-## Map Data Storage
-
-- Persistent map data prefix (on ESP32): /map_session
-- Storage backend: SPIFFS
-- Format: CSV
-- One row per mapped lidar sample
-- Session naming convention: /map_session_0001.csv, /map_session_0002.csv, ...
-- Session index tracker file: /map_sessions.idx
-
-## Mapping Session Control
-
-- Press R once to start a new mapping session.
-- Press R again to stop and finalize that session file.
-- Press P to stream the currently buffered map points over Bluetooth as CSV.
-
-## Maintenance Policy
-
-This README is a living document and should be updated whenever any of these change:
-
-- pin assignments
-- command set
-- sensor configuration
-- mapping logic
-- build or upload steps
-
-Recommended update checklist after each feature change:
-
-- Update Goal section if architecture changes
-- Update Current Implementation to reflect actual modules/functions
-- Update Hardware Setup pin tables if wiring assumptions changed
-- Update command list and setup steps if behavior changed
+- GPIO numbers in the firmware are the source of truth for the current build.
+- The mechanical and sensor hardware is treated as separate modules from the custom controller board.
+- The scan motor is currently a provisional 4-wire stepper configuration and should be validated on the bench.

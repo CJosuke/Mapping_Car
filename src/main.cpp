@@ -24,8 +24,10 @@ namespace
     constexpr int8_t LIDAR_RX_PIN = 16;
     constexpr int8_t LIDAR_TX_PIN = 17;
 
-    constexpr uint8_t LIDAR_SCAN_IN1 = 33;
-    constexpr uint8_t LIDAR_SCAN_IN2 = 13;
+    constexpr uint8_t LIDAR_STEP_A = 18;
+    constexpr uint8_t LIDAR_STEP_B = 19;
+    constexpr uint8_t LIDAR_STEP_C = 23;
+    constexpr uint8_t LIDAR_STEP_D = 4;
 
     constexpr uint8_t SPEED_DUTY_1 = 140;
     constexpr uint8_t SPEED_DUTY_2 = 190;
@@ -169,8 +171,8 @@ void setup()
     serialBt.begin(BT_DEVICE_NAME);
 
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
-    lidar_scan_motor::begin({LIDAR_SCAN_IN1, LIDAR_SCAN_IN2});
-    lidar_scan_motor::moveMotor(1, 120);
+    lidar_scan_motor::begin({LIDAR_STEP_A, LIDAR_STEP_B, LIDAR_STEP_C, LIDAR_STEP_D});
+    lidar_scan_motor::moveMotor(1, 160);
 
     speaker_sounds::begin(SPEAKER_PIN);
 
@@ -206,6 +208,7 @@ void loop()
     serviceInput(serialBt, serialBt);
 
     imu.update();
+    lidar_scan_motor::update();
     if (lidar.update() && mapper.isSessionActive())
     {
         const robot_map::ImuPose pose = {
