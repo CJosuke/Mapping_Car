@@ -1,7 +1,9 @@
 #include <Arduino.h>
+#include <BluetoothSerial.h>
 
 namespace
 {
+    constexpr char ROBOT_DEVICE_NAME[] = "MAPril_Robot";
     constexpr uint8_t STATUS_LED = 2;
     constexpr uint8_t JOYSTICK_X_PIN = 34;
     constexpr uint8_t JOYSTICK_Y_PIN = 35;
@@ -9,6 +11,9 @@ namespace
     constexpr int JOYSTICK_DEADZONE = 150;
     constexpr int JOYSTICK_CENTER = 2048;
     constexpr uint8_t MENU_ITEMS = 4;
+
+    BluetoothSerial controllerBt;
+    char lastMotionCommand = '\0';
 
     const char *menuNames[MENU_ITEMS] = {
         "Motion",
@@ -86,6 +91,53 @@ namespace
         Serial.println("Use joystick up/down to move, press button to select.");
     }
 
+    void ensureBluetoothConnection()
+    {
+        static unsigned long lastAttemptMs = 0;
+        const unsigned long now = millis();
+
+        if (controllerBt.connected())
+        {
+            return;
+        }
+
+        if (now - lastAttemptMs < 2000UL)
+        {
+            return;
+        }
+
+        lastAttemptMs = now;
+        if (controllerBt.connect(ROBOT_DEVICE_NAME))
+        {
+            Serial.print("Connected to robot over Bluetooth: ");
+            Serial.println(ROBOT_DEVICE_NAME);
+        }
+        else
+        {
+            Serial.print("Waiting for robot: ");
+            Serial.println(ROBOT_DEVICE_NAME);
+        }
+    }
+
+    void sendBluetoothMotionCommand(char command)
+    {
+        if (!controllerBt.connected())
+        {
+            return;
+        }
+
+        if (lastMotionCommand == command)
+        {
+            return;
+        }
+
+        lastMotionCommand = command;
+        controllerBt.write(command);
+        controllerBt.write('\n');
+        Serial.print("BT -> ");
+        Serial.println(command);
+    }
+
     void updateMotionModeFromJoystick()
     {
         const int xValue = analogRead(JOYSTICK_X_PIN);
@@ -95,18 +147,31 @@ namespace
 
         const float magnitude = constrain(sqrtf(static_cast<float>(deltaX * deltaX + deltaY * deltaY)) / 2048.0f, 0.0f, 1.0f);
         float angleDegrees = 0.0f;
+        char command = 'X';
 
         if (magnitude > 0.02f)
         {
             angleDegrees = atan2f(static_cast<float>(deltaY), static_cast<float>(deltaX)) * 180.0f / PI;
             angleDegrees = normalize360(angleDegrees);
+
+            if (abs(deltaY) >= abs(deltaX))
+            {
+                command = (deltaY > 0) ? 'W' : 'S';
+            }
+            else
+            {
+                command = (deltaX > 0) ? 'D' : 'A';
+            }
         }
 
         Serial.print("Motion: angle=");
         Serial.print(angleDegrees, 1);
         Serial.print(" deg, strength=");
         Serial.print(magnitude, 2);
-        Serial.println((magnitude <= 0.02f) ? " (stopped)" : "");
+        Serial.print(", command=");
+        Serial.println(command);
+
+        sendBluetoothMotionCommand(command);
     }
 
     void updateMenuFromJoystick()
@@ -165,15 +230,18 @@ void setup()
     pinMode(JOYSTICK_SWITCH_PIN, INPUT_PULLUP);
 
     Serial.begin(115200);
+    controllerBt.begin("MAPril_Controller");
     delay(100);
 
     Serial.println("Joystick controller booted");
+    Serial.println("Waiting for MAPril_Robot over Bluetooth...");
     printMenu();
 }
 
 void loop()
 {
     digitalWrite(STATUS_LED, HIGH);
+    ensureBluetoothConnection();
 
     if (menuState.motionMode && menuState.selectedIndex == 0)
     {
