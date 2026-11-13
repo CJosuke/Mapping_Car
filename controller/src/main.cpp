@@ -3,21 +3,119 @@
 namespace
 {
     constexpr uint8_t STATUS_LED = 2;
+    constexpr uint8_t JOYSTICK_X_PIN = 34;
+    constexpr uint8_t JOYSTICK_Y_PIN = 35;
+    constexpr uint8_t JOYSTICK_SWITCH_PIN = 0;
+    constexpr int JOYSTICK_DEADZONE = 150;
+    constexpr int JOYSTICK_CENTER = 2048;
+    constexpr uint8_t MENU_ITEMS = 5;
+
+    const char *menuNames[MENU_ITEMS] = {
+        "Motion",
+        "Sounds",
+        "Speed",
+        "Map",
+        "Help"};
+
+    struct MenuState
+    {
+        uint8_t selectedIndex = 0;
+        bool lastSwitchState = false;
+        bool menuNeedsRefresh = true;
+    };
+
+    MenuState menuState;
+
+    uint8_t clampMenuIndex(int value)
+    {
+        if (value < 0)
+        {
+            return 0;
+        }
+        if (value >= MENU_ITEMS)
+        {
+            return MENU_ITEMS - 1;
+        }
+        return static_cast<uint8_t>(value);
+    }
+
+    void printMenu()
+    {
+        Serial.println();
+        Serial.println("=== Controller Menu ===");
+
+        for (uint8_t index = 0; index < MENU_ITEMS; ++index)
+        {
+            const bool selected = (index == menuState.selectedIndex);
+            Serial.print(selected ? "> " : "  ");
+            Serial.print(menuNames[index]);
+            Serial.println(selected ? " <" : "");
+        }
+
+        Serial.println("======================");
+        Serial.println("Use joystick up/down to move, press button to select.");
+    }
+
+    void updateMenuFromJoystick()
+    {
+        const int xValue = analogRead(JOYSTICK_X_PIN);
+        const int yValue = analogRead(JOYSTICK_Y_PIN);
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(yValue - JOYSTICK_CENTER) > JOYSTICK_DEADZONE)
+        {
+            if (yValue < JOYSTICK_CENTER)
+            {
+                menuState.selectedIndex = clampMenuIndex(static_cast<int>(menuState.selectedIndex) - 1);
+            }
+            else
+            {
+                menuState.selectedIndex = clampMenuIndex(static_cast<int>(menuState.selectedIndex) + 1);
+            }
+            menuState.menuNeedsRefresh = true;
+            delay(180);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            Serial.print("Selected: ");
+            Serial.println(menuNames[menuState.selectedIndex]);
+            menuState.menuNeedsRefresh = true;
+        }
+
+        menuState.lastSwitchState = switchPressed;
+
+        if (xValue > JOYSTICK_CENTER + JOYSTICK_DEADZONE || xValue < JOYSTICK_CENTER - JOYSTICK_DEADZONE)
+        {
+            Serial.print("Joystick X: ");
+            Serial.println(xValue);
+        }
+    }
 }
 
 void setup()
 {
     pinMode(STATUS_LED, OUTPUT);
+    pinMode(JOYSTICK_SWITCH_PIN, INPUT_PULLUP);
+
     Serial.begin(115200);
     delay(100);
+
     Serial.println("Joystick controller booted");
+    printMenu();
 }
 
 void loop()
 {
     digitalWrite(STATUS_LED, HIGH);
-    delay(250);
+    updateMenuFromJoystick();
+
+    if (menuState.menuNeedsRefresh)
+    {
+        printMenu();
+        menuState.menuNeedsRefresh = false;
+    }
+
     digitalWrite(STATUS_LED, LOW);
-    delay(250);
-    Serial.println("controller idle");
+    delay(25);
 }

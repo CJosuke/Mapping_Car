@@ -11,7 +11,7 @@
   - Create the controller firmware structure separately from the robot firmware
   - Keep the controller code isolated from the main car project for easier testing
 
-- [ ] Build the OLED + joystick controller main menu
+- [x] Build the OLED + joystick controller main menu
   - Motion
   - Sounds
   - Speed
