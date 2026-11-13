@@ -27,7 +27,7 @@
   - Show the available sound list
   - Trigger the selected sound on the robot or controller output
 
-- [ ] Implement the help screen
+- [x] Implement the help screen
   - Show basic controller instructions and menu behavior
 
 - [ ] Add a placeholder map display for the map option

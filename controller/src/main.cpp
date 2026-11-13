@@ -35,6 +35,7 @@ namespace
     }
 
     constexpr uint8_t SOUND_ITEMS = 7;
+    constexpr uint8_t HELP_ITEMS = 4;
 
     const char *soundNames[SOUND_ITEMS] = {
         "Happy",
@@ -54,6 +55,12 @@ namespace
         "!high",
         "!sad"};
 
+    const char *helpMessages[HELP_ITEMS] = {
+        "Motion: move stick to drive in any direction.",
+        "Speed: stick distance from center controls speed.",
+        "Sounds: select a sound and press the button to play it.",
+        "Map: displays robot map data when connected."};
+
     struct MenuState
     {
         uint8_t selectedIndex = 0;
@@ -61,7 +68,9 @@ namespace
         bool menuNeedsRefresh = true;
         bool motionMode = false;
         bool soundMode = false;
+        bool helpMode = false;
         uint8_t soundIndex = 0;
+        uint8_t helpIndex = 0;
     };
 
     MenuState menuState;
@@ -124,6 +133,18 @@ namespace
                 Serial.println(selected ? " <" : "");
             }
             Serial.println("---------------");
+        }
+
+        if (menuState.helpMode && menuState.selectedIndex == 3)
+        {
+            Serial.println("--- Help ---");
+            for (uint8_t index = 0; index < HELP_ITEMS; ++index)
+            {
+                const bool selected = (index == menuState.helpIndex);
+                Serial.print(selected ? "> " : "  ");
+                Serial.println(helpMessages[index]);
+            }
+            Serial.println("------------");
         }
 
         Serial.println("======================");
@@ -263,6 +284,42 @@ namespace
         menuState.lastSwitchState = switchPressed;
     }
 
+    void updateHelpMenuFromJoystick()
+    {
+        const int yValue = analogRead(JOYSTICK_Y_PIN);
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(yValue - JOYSTICK_CENTER) > JOYSTICK_DEADZONE)
+        {
+            if (yValue < JOYSTICK_CENTER)
+            {
+                if (menuState.helpIndex == 0)
+                {
+                    menuState.helpIndex = HELP_ITEMS - 1;
+                }
+                else
+                {
+                    --menuState.helpIndex;
+                }
+            }
+            else
+            {
+                menuState.helpIndex = (menuState.helpIndex + 1) % HELP_ITEMS;
+            }
+            menuState.menuNeedsRefresh = true;
+            delay(180);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            Serial.print("Help: ");
+            Serial.println(helpMessages[menuState.helpIndex]);
+            menuState.menuNeedsRefresh = true;
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
     void updateMenuFromJoystick()
     {
         const int xValue = analogRead(JOYSTICK_X_PIN);
@@ -273,6 +330,12 @@ namespace
         if (menuState.selectedIndex == 1 && menuState.soundMode)
         {
             updateSoundMenuFromJoystick();
+            return;
+        }
+
+        if (menuState.selectedIndex == 3 && menuState.helpMode)
+        {
+            updateHelpMenuFromJoystick();
             return;
         }
 
@@ -305,6 +368,12 @@ namespace
             {
                 menuState.soundMode = !menuState.soundMode;
                 Serial.print(menuState.soundMode ? "Sound menu enabled" : "Sound menu closed");
+                Serial.println(".");
+            }
+            else if (menuState.selectedIndex == 3)
+            {
+                menuState.helpMode = !menuState.helpMode;
+                Serial.print(menuState.helpMode ? "Help menu enabled" : "Help menu closed");
                 Serial.println(".");
             }
             else
