@@ -8,14 +8,26 @@ namespace
     constexpr uint8_t JOYSTICK_SWITCH_PIN = 0;
     constexpr int JOYSTICK_DEADZONE = 150;
     constexpr int JOYSTICK_CENTER = 2048;
-    constexpr uint8_t MENU_ITEMS = 5;
+    constexpr uint8_t MENU_ITEMS = 4;
 
     const char *menuNames[MENU_ITEMS] = {
         "Motion",
         "Sounds",
-        "Speed",
         "Map",
         "Help"};
+
+    float computeJoystickSpeedFactor(int rawValue)
+    {
+        const int distanceFromCenter = abs(rawValue - JOYSTICK_CENTER);
+
+        if (distanceFromCenter <= JOYSTICK_DEADZONE)
+        {
+            return 0.0f;
+        }
+
+        const float normalized = constrain(static_cast<float>(distanceFromCenter) / 2048.0f, 0.0f, 1.0f);
+        return normalized;
+    }
 
     struct MenuState
     {
@@ -61,9 +73,13 @@ namespace
         const int xValue = analogRead(JOYSTICK_X_PIN);
         const int yValue = analogRead(JOYSTICK_Y_PIN);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+        const float driveSpeed = computeJoystickSpeedFactor(yValue);
 
         if (abs(yValue - JOYSTICK_CENTER) > JOYSTICK_DEADZONE)
         {
+            Serial.print("Joystick speed factor: ");
+            Serial.println(driveSpeed, 2);
+
             if (yValue < JOYSTICK_CENTER)
             {
                 menuState.selectedIndex = clampMenuIndex(static_cast<int>(menuState.selectedIndex) - 1);

@@ -14,21 +14,18 @@
 - [x] Build the OLED + joystick controller main menu
   - Motion
   - Sounds
-  - Speed
   - Map
   - Help
 
 - [ ] Implement the motion menu using the new angle-based drive functions
   - Use the joystick angle to choose direction
-  - Use the joystick distance/strength to choose movement power
+  - Use joystick distance/strength as the speed control
+  - Full stick deflection should produce the fastest drive, near-center should be slowest
   - Confirm the car can drive smoothly in all directions
 
 - [ ] Implement the sounds menu
   - Show the available sound list
   - Trigger the selected sound on the robot or controller output
-
-- [ ] Implement the speed menu
-  - Allow speed selection and apply it to the motion commands
 
 - [ ] Implement the help screen
   - Show basic controller instructions and menu behavior
