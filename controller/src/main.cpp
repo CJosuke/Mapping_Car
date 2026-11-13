@@ -34,9 +34,23 @@ namespace
         uint8_t selectedIndex = 0;
         bool lastSwitchState = false;
         bool menuNeedsRefresh = true;
+        bool motionMode = false;
     };
 
     MenuState menuState;
+
+    float normalize360(float angleDegrees)
+    {
+        while (angleDegrees < 0.0f)
+        {
+            angleDegrees += 360.0f;
+        }
+        while (angleDegrees >= 360.0f)
+        {
+            angleDegrees -= 360.0f;
+        }
+        return angleDegrees;
+    }
 
     uint8_t clampMenuIndex(int value)
     {
@@ -61,11 +75,38 @@ namespace
             const bool selected = (index == menuState.selectedIndex);
             Serial.print(selected ? "> " : "  ");
             Serial.print(menuNames[index]);
+            if (index == 0 && menuState.motionMode)
+            {
+                Serial.print(" [ACTIVE]");
+            }
             Serial.println(selected ? " <" : "");
         }
 
         Serial.println("======================");
         Serial.println("Use joystick up/down to move, press button to select.");
+    }
+
+    void updateMotionModeFromJoystick()
+    {
+        const int xValue = analogRead(JOYSTICK_X_PIN);
+        const int yValue = analogRead(JOYSTICK_Y_PIN);
+        const int deltaX = xValue - JOYSTICK_CENTER;
+        const int deltaY = JOYSTICK_CENTER - yValue;
+
+        const float magnitude = constrain(sqrtf(static_cast<float>(deltaX * deltaX + deltaY * deltaY)) / 2048.0f, 0.0f, 1.0f);
+        float angleDegrees = 0.0f;
+
+        if (magnitude > 0.02f)
+        {
+            angleDegrees = atan2f(static_cast<float>(deltaY), static_cast<float>(deltaX)) * 180.0f / PI;
+            angleDegrees = normalize360(angleDegrees);
+        }
+
+        Serial.print("Motion: angle=");
+        Serial.print(angleDegrees, 1);
+        Serial.print(" deg, strength=");
+        Serial.print(magnitude, 2);
+        Serial.println((magnitude <= 0.02f) ? " (stopped)" : "");
     }
 
     void updateMenuFromJoystick()
@@ -94,8 +135,17 @@ namespace
 
         if (switchPressed && !menuState.lastSwitchState)
         {
-            Serial.print("Selected: ");
-            Serial.println(menuNames[menuState.selectedIndex]);
+            if (menuState.selectedIndex == 0)
+            {
+                menuState.motionMode = !menuState.motionMode;
+                Serial.print(menuState.motionMode ? "Motion mode enabled" : "Motion mode disabled");
+                Serial.println(".");
+            }
+            else
+            {
+                Serial.print("Selected: ");
+                Serial.println(menuNames[menuState.selectedIndex]);
+            }
             menuState.menuNeedsRefresh = true;
         }
 
@@ -124,7 +174,15 @@ void setup()
 void loop()
 {
     digitalWrite(STATUS_LED, HIGH);
-    updateMenuFromJoystick();
+
+    if (menuState.motionMode && menuState.selectedIndex == 0)
+    {
+        updateMotionModeFromJoystick();
+    }
+    else
+    {
+        updateMenuFromJoystick();
+    }
 
     if (menuState.menuNeedsRefresh)
     {

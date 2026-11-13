@@ -17,7 +17,7 @@
   - Map
   - Help
 
-- [ ] Implement the motion menu using the new angle-based drive functions
+- [x] Implement the motion menu using the new angle-based drive functions
   - Use the joystick angle to choose direction
   - Use joystick distance/strength as the speed control
   - Full stick deflection should produce the fastest drive, near-center should be slowest
