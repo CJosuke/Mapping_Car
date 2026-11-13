@@ -36,6 +36,7 @@ namespace
 
     constexpr uint8_t SOUND_ITEMS = 7;
     constexpr uint8_t HELP_ITEMS = 4;
+    constexpr uint8_t MAP_PREVIEW_LINES = 4;
 
     const char *soundNames[SOUND_ITEMS] = {
         "Happy",
@@ -61,6 +62,12 @@ namespace
         "Sounds: select a sound and press the button to play it.",
         "Map: displays robot map data when connected."};
 
+    const char *mapPreviewMessages[MAP_PREVIEW_LINES] = {
+        "MAP placeholder active",
+        "Waiting for robot map stream...",
+        "Data will appear here when connected.",
+        "Use MENU to return to the main list."};
+
     struct MenuState
     {
         uint8_t selectedIndex = 0;
@@ -69,8 +76,10 @@ namespace
         bool motionMode = false;
         bool soundMode = false;
         bool helpMode = false;
+        bool mapMode = false;
         uint8_t soundIndex = 0;
         uint8_t helpIndex = 0;
+        uint8_t mapIndex = 0;
     };
 
     MenuState menuState;
@@ -145,6 +154,29 @@ namespace
                 Serial.println(helpMessages[index]);
             }
             Serial.println("------------");
+        }
+
+        if (menuState.mapMode && menuState.selectedIndex == 2)
+        {
+            Serial.println("--- Map ---");
+            for (uint8_t index = 0; index < MAP_PREVIEW_LINES; ++index)
+            {
+                const bool selected = (index == menuState.mapIndex);
+                Serial.print(selected ? "> " : "  ");
+                Serial.println(mapPreviewMessages[index]);
+            }
+
+            if (controllerBt.connected() && controllerBt.available() > 0)
+            {
+                String incoming = controllerBt.readStringUntil('\n');
+                incoming.trim();
+                if (incoming.length() > 0)
+                {
+                    Serial.print("BT map: ");
+                    Serial.println(incoming);
+                }
+            }
+            Serial.println("-----------");
         }
 
         Serial.println("======================");
@@ -320,6 +352,42 @@ namespace
         menuState.lastSwitchState = switchPressed;
     }
 
+    void updateMapMenuFromJoystick()
+    {
+        const int yValue = analogRead(JOYSTICK_Y_PIN);
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(yValue - JOYSTICK_CENTER) > JOYSTICK_DEADZONE)
+        {
+            if (yValue < JOYSTICK_CENTER)
+            {
+                if (menuState.mapIndex == 0)
+                {
+                    menuState.mapIndex = MAP_PREVIEW_LINES - 1;
+                }
+                else
+                {
+                    --menuState.mapIndex;
+                }
+            }
+            else
+            {
+                menuState.mapIndex = (menuState.mapIndex + 1) % MAP_PREVIEW_LINES;
+            }
+            menuState.menuNeedsRefresh = true;
+            delay(180);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            Serial.print("Map preview: ");
+            Serial.println(mapPreviewMessages[menuState.mapIndex]);
+            menuState.menuNeedsRefresh = true;
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
     void updateMenuFromJoystick()
     {
         const int xValue = analogRead(JOYSTICK_X_PIN);
@@ -330,6 +398,12 @@ namespace
         if (menuState.selectedIndex == 1 && menuState.soundMode)
         {
             updateSoundMenuFromJoystick();
+            return;
+        }
+
+        if (menuState.selectedIndex == 2 && menuState.mapMode)
+        {
+            updateMapMenuFromJoystick();
             return;
         }
 
@@ -368,6 +442,12 @@ namespace
             {
                 menuState.soundMode = !menuState.soundMode;
                 Serial.print(menuState.soundMode ? "Sound menu enabled" : "Sound menu closed");
+                Serial.println(".");
+            }
+            else if (menuState.selectedIndex == 2)
+            {
+                menuState.mapMode = !menuState.mapMode;
+                Serial.print(menuState.mapMode ? "Map menu enabled" : "Map menu closed");
                 Serial.println(".");
             }
             else if (menuState.selectedIndex == 3)

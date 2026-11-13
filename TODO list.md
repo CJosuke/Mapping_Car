@@ -30,7 +30,7 @@
 - [x] Implement the help screen
   - Show basic controller instructions and menu behavior
 
-- [ ] Add a placeholder map display for the map option
+- [x] Add a placeholder map display for the map option
   - For now, show the real-time map data stream or a basic placeholder view
   - Full map logic will be handled later in a separate branch
 
