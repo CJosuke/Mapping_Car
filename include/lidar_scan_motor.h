@@ -16,6 +16,9 @@ namespace lidar_scan_motor
 
     // direction: -1 reverse, 0 stop, +1 forward
     void moveMotor(int8_t direction, uint8_t speed);
+    void startSweep360();
+    void resetZero();
+    long getRelativeStepCount();
     void update();
     void stop();
 } // namespace lidar_scan_motor

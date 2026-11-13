@@ -27,7 +27,8 @@ enum class RobotCommand : uint8_t
     HELP,
     DISCONNECT_BLUETOOTH,
     STEPPER_START,
-    STEPPER_STOP
+    STEPPER_STOP,
+    TELEMETRY_TOGGLE
 };
 
 RobotCommand parseCommand(char input);

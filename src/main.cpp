@@ -41,6 +41,7 @@ namespace
     uint8_t currentSpeedDuty = SPEED_DUTY_2;
     uint32_t lastTelemetryMs = 0;
     int32_t lidarStepCounter = 0;
+    bool telemetryStreamEnabled = false;
 
     void executeMovement(RobotCommand command)
     {
@@ -177,13 +178,18 @@ namespace
             break;
 
         case RobotCommand::STEPPER_START:
-            lidar_scan_motor::moveMotor(1, 160);
-            reply.println("Lidar stepper started.");
+            lidar_scan_motor::startSweep360();
+            reply.println("Lidar stepper sweep started: continuous 360° forward and reverse sweep.");
             break;
 
         case RobotCommand::STEPPER_STOP:
             lidar_scan_motor::stop();
             reply.println("Lidar stepper stopped.");
+            break;
+
+        case RobotCommand::TELEMETRY_TOGGLE:
+            telemetryStreamEnabled = !telemetryStreamEnabled;
+            reply.println(telemetryStreamEnabled ? "Telemetry stream enabled." : "Telemetry stream disabled.");
             break;
 
         case RobotCommand::NONE:
@@ -263,7 +269,8 @@ void setup()
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
     movement::setDriveTrim(3, -3);
     lidar_scan_motor::begin({LIDAR_STEP_A, LIDAR_STEP_B, LIDAR_STEP_C, LIDAR_STEP_D});
-    lidar_scan_motor::moveMotor(1, 160);
+    lidar_scan_motor::resetZero();
+    lidar_scan_motor::startSweep360();
 
     speaker_sounds::begin(SPEAKER_PIN);
 
@@ -317,19 +324,13 @@ void loop()
     {
         lastTelemetryMs = now;
 
-        Serial.print("IMU x=");
-        Serial.print(imu.getX(), 3);
-        Serial.print(" y=");
-        Serial.print(imu.getY(), 3);
-        Serial.print(" z=");
-        Serial.print(imu.getZ(), 3);
-        Serial.print(" yawRad=");
-        Serial.print(imu.getYawRad(), 3);
-        Serial.print(" | Lidar cm=");
-        Serial.print(lidar.getDistanceCm());
-        Serial.print(" | Map points=");
-        Serial.print(mapper.pointCount());
-        Serial.print(" | Mapping=");
-        Serial.println(mapper.isSessionActive() ? "ON" : "OFF");
+        const String telemetryLine = String("IMU x=") + imu.getX() + " y=" + imu.getY() + " z=" + imu.getZ() + " yawRad=" + imu.getYawRad() + " | Lidar cm=" + lidar.getDistanceCm() + " | Map points=" + mapper.pointCount() + " | Mapping=" + (mapper.isSessionActive() ? "ON" : "OFF");
+
+        Serial.println(telemetryLine);
+
+        if (telemetryStreamEnabled && serialBt.connected())
+        {
+            serialBt.println(telemetryLine);
+        }
     }
 }

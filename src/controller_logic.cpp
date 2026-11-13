@@ -33,6 +33,9 @@ RobotCommand parseCommand(char input)
     case 'L':
     case 'l':
         return RobotCommand::STEPPER_START;
+    case 'V':
+    case 'v':
+        return RobotCommand::TELEMETRY_TOGGLE;
     case 'J':
     case 'j':
         return RobotCommand::SOUND_HAPPY;
@@ -115,6 +118,8 @@ const char *commandName(RobotCommand command)
         return "STEPPER_START";
     case RobotCommand::STEPPER_STOP:
         return "STEPPER_STOP";
+    case RobotCommand::TELEMETRY_TOGGLE:
+        return "TELEMETRY_TOGGLE";
     case RobotCommand::NONE:
     default:
         return "NONE";
@@ -129,6 +134,7 @@ void printCommandHelp(Stream &out)
     out.println("  1/2/3              : speed level");
     out.println("  0                  : disconnect Bluetooth");
     out.println("  K/L                : stop/start lidar stepper");
+    out.println("  V                  : toggle live IMU/Lidar telemetry");
     out.println("  J/M/T/C            : quick sounds (happy1, angry1, thinking, curious1)");
     out.println("  B/Y/Q              : quick sounds (sleepy, high, sad)");
     out.println("  R                  : start/stop mapping session");
