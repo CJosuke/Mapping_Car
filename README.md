@@ -87,6 +87,15 @@ The project stores mapping sessions in the ESP32 SPIFFS filesystem using a sessi
 
 When the robot is recording, it adds each lidar sample with IMU pose and scan metadata to the active session.
 
+## Drive trim calibration
+
+The current straight-line tuning for the chassis is a slight left bias:
+
+- left wheel trim: +3%
+- right wheel trim: -3%
+
+This is the active calibration in the firmware and is intended to compensate for the observed leftward drift while keeping the correction small enough to remain safe and easy to tune.
+
 ## Notes
 
 - GPIO numbers in the firmware are the source of truth for the current build.

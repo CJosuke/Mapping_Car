@@ -8,7 +8,7 @@ namespace lidar_scan_motor
         bool initialized = false;
         bool running = false;
         int8_t currentDirection = 1;
-        uint32_t stepDelayMs = 8;
+        uint32_t stepDelayMs = 6;
         uint32_t lastStepMs = 0;
         uint8_t stepIndex = 0;
 
@@ -21,6 +21,12 @@ namespace lidar_scan_motor
             {0, 0, 1, 1},
             {0, 0, 0, 1},
             {1, 0, 0, 1}};
+
+        uint32_t applySpeedMultiplier(uint32_t delayMs)
+        {
+            const uint32_t minimumDelayMs = 6U;
+            return (delayMs < minimumDelayMs) ? minimumDelayMs : delayMs;
+        }
 
         void writeStep(uint8_t index)
         {
@@ -35,7 +41,7 @@ namespace lidar_scan_motor
     void begin(const ScanMotorPins &pins, uint32_t delayMs)
     {
         activePins = pins;
-        stepDelayMs = delayMs;
+        stepDelayMs = applySpeedMultiplier(delayMs);
 
         pinMode(activePins.phaseA, OUTPUT);
         pinMode(activePins.phaseB, OUTPUT);
@@ -64,8 +70,8 @@ namespace lidar_scan_motor
 
         if (speed > 0)
         {
-            stepDelayMs = (speed >= 250) ? 2U : (speed >= 160) ? 4U
-                                                               : 8U;
+            const uint32_t requestedDelay = 6U;
+            stepDelayMs = applySpeedMultiplier(requestedDelay);
         }
 
         lastStepMs = millis();

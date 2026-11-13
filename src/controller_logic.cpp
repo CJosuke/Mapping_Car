@@ -25,6 +25,14 @@ RobotCommand parseCommand(char input)
         return RobotCommand::SPEED_2;
     case '3':
         return RobotCommand::SPEED_3;
+    case '0':
+        return RobotCommand::DISCONNECT_BLUETOOTH;
+    case 'K':
+    case 'k':
+        return RobotCommand::STEPPER_STOP;
+    case 'L':
+    case 'l':
+        return RobotCommand::STEPPER_START;
     case 'J':
     case 'j':
         return RobotCommand::SOUND_HAPPY;
@@ -37,6 +45,15 @@ RobotCommand parseCommand(char input)
     case 'C':
     case 'c':
         return RobotCommand::SOUND_CURIOUS;
+    case 'B':
+    case 'b':
+        return RobotCommand::SOUND_SLEEPY;
+    case 'Y':
+    case 'y':
+        return RobotCommand::SOUND_HIGH;
+    case 'Q':
+    case 'q':
+        return RobotCommand::SOUND_SAD;
     case 'R':
     case 'r':
         return RobotCommand::MAP_TOGGLE;
@@ -80,12 +97,24 @@ const char *commandName(RobotCommand command)
         return "SOUND_THINKING";
     case RobotCommand::SOUND_CURIOUS:
         return "SOUND_CURIOUS";
+    case RobotCommand::SOUND_SLEEPY:
+        return "SOUND_SLEEPY";
+    case RobotCommand::SOUND_HIGH:
+        return "SOUND_HIGH";
+    case RobotCommand::SOUND_SAD:
+        return "SOUND_SAD";
     case RobotCommand::MAP_TOGGLE:
         return "MAP_TOGGLE";
     case RobotCommand::MAP_DUMP:
         return "MAP_DUMP";
     case RobotCommand::HELP:
         return "HELP";
+    case RobotCommand::DISCONNECT_BLUETOOTH:
+        return "DISCONNECT_BLUETOOTH";
+    case RobotCommand::STEPPER_START:
+        return "STEPPER_START";
+    case RobotCommand::STEPPER_STOP:
+        return "STEPPER_STOP";
     case RobotCommand::NONE:
     default:
         return "NONE";
@@ -95,16 +124,18 @@ const char *commandName(RobotCommand command)
 void printCommandHelp(Stream &out)
 {
     out.println("Commands:");
-    out.println("  W/A/S/D : move");
-    out.println("  X       : stop");
-    out.println("  1/2/3   : speed level");
-    out.println("  J       : happy sound");
-    out.println("  M       : mad sound");
-    out.println("  T       : thinking sound");
-    out.println("  C       : curious sound");
-    out.println("  R       : start/stop mapping session");
-    out.println("  P       : send map data over Bluetooth");
-    out.println("  H or ?  : help");
+    out.println("  W/A/S/D            : move");
+    out.println("  X                  : stop");
+    out.println("  1/2/3              : speed level");
+    out.println("  0                  : disconnect Bluetooth");
+    out.println("  K/L                : stop/start lidar stepper");
+    out.println("  J/M/T/C            : quick sounds (happy1, angry1, thinking, curious1)");
+    out.println("  B/Y/Q              : quick sounds (sleepy, high, sad)");
+    out.println("  R                  : start/stop mapping session");
+    out.println("  P                  : send map data over Bluetooth");
+    out.println("  H or ?             : help");
+    out.println("  Bluetooth text     : !happy1, !sound angry2, !sleepy, !high");
+    speaker_sounds::printSoundCatalog(out);
 }
 
 void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)

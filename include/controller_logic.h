@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include "map.h"
+#include "speaker_sounds.h"
 
 enum class RobotCommand : uint8_t
 {
@@ -18,9 +19,15 @@ enum class RobotCommand : uint8_t
     SOUND_MAD,
     SOUND_THINKING,
     SOUND_CURIOUS,
+    SOUND_SLEEPY,
+    SOUND_HIGH,
+    SOUND_SAD,
     MAP_TOGGLE,
     MAP_DUMP,
-    HELP
+    HELP,
+    DISCONNECT_BLUETOOTH,
+    STEPPER_START,
+    STEPPER_STOP
 };
 
 RobotCommand parseCommand(char input);
