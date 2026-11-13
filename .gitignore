@@ -1,0 +1,14 @@
+# PlatformIO build artifacts
+
+# General catch-all
+**/.pio/
+.pio/
+
+# Explicit firmware test build outputs
+/firmware_tests/imu_test/.pio/
+/firmware_tests/h_bridge_test/.pio/
+/firmware_tests/speaker_test/.pio/
+/firmware_tests/tf_luna_test/.pio/
+/firmware_tests/tf_luna_and_motor_test/.pio/
+/firmware_tests/tf_luna_motor_test/.pio/
+/firmware_tests/tf_luna_motor_imu_test/.pio/

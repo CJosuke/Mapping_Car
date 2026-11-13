@@ -21,6 +21,9 @@ namespace movement
 
     void begin(const DrivePins &pins, uint32_t pwmFreq = 15000, uint8_t pwmBits = 8);
 
+    void setDriveTrim(int8_t leftTrimPercent, int8_t rightTrimPercent);
+    void clearDriveTrim();
+
     // Basic movement API requested: left wheel direction, right wheel direction, and power.
     void moveBasic(WheelDirection leftWheel, WheelDirection rightWheel, uint8_t power);
 

@@ -24,8 +24,10 @@ namespace
     constexpr int8_t LIDAR_RX_PIN = 16;
     constexpr int8_t LIDAR_TX_PIN = 17;
 
-    constexpr uint8_t LIDAR_SCAN_IN1 = 33;
-    constexpr uint8_t LIDAR_SCAN_IN2 = 13;
+    constexpr uint8_t LIDAR_STEP_A = 18;
+    constexpr uint8_t LIDAR_STEP_B = 19;
+    constexpr uint8_t LIDAR_STEP_C = 23;
+    constexpr uint8_t LIDAR_STEP_D = 4;
 
     constexpr uint8_t SPEED_DUTY_1 = 140;
     constexpr uint8_t SPEED_DUTY_2 = 190;
@@ -64,6 +66,20 @@ namespace
         }
     }
 
+    void disconnectBluetoothCleanly(Stream &reply)
+    {
+        if (serialBt.connected())
+        {
+            serialBt.disconnect();
+            delay(300);
+            reply.println("Bluetooth disconnected from this device.");
+        }
+        else
+        {
+            reply.println("Bluetooth not connected to a device.");
+        }
+    }
+
     void processCommand(RobotCommand command, Stream &reply)
     {
         switch (command)
@@ -92,20 +108,32 @@ namespace
             break;
 
         case RobotCommand::SOUND_HAPPY:
-            speaker_sounds::playHappy();
-            reply.println("Sound: happy");
+            speaker_sounds::playHappy1();
+            reply.println("Sound: happy1");
             break;
         case RobotCommand::SOUND_MAD:
-            speaker_sounds::playMad();
-            reply.println("Sound: mad");
+            speaker_sounds::playAngry1();
+            reply.println("Sound: angry1");
             break;
         case RobotCommand::SOUND_THINKING:
             speaker_sounds::playThinking();
             reply.println("Sound: thinking");
             break;
         case RobotCommand::SOUND_CURIOUS:
-            speaker_sounds::playCurious();
-            reply.println("Sound: curious");
+            speaker_sounds::playCurious1();
+            reply.println("Sound: curious1");
+            break;
+        case RobotCommand::SOUND_SLEEPY:
+            speaker_sounds::playSleepy();
+            reply.println("Sound: sleepy");
+            break;
+        case RobotCommand::SOUND_HIGH:
+            speaker_sounds::playHigh();
+            reply.println("Sound: high");
+            break;
+        case RobotCommand::SOUND_SAD:
+            speaker_sounds::playSad();
+            reply.println("Sound: sad");
             break;
 
         case RobotCommand::MAP_TOGGLE:
@@ -144,9 +172,56 @@ namespace
             reply.println("Map data sent over Bluetooth.");
             break;
 
+        case RobotCommand::DISCONNECT_BLUETOOTH:
+            disconnectBluetoothCleanly(reply);
+            break;
+
+        case RobotCommand::STEPPER_START:
+            lidar_scan_motor::moveMotor(1, 160);
+            reply.println("Lidar stepper started.");
+            break;
+
+        case RobotCommand::STEPPER_STOP:
+            lidar_scan_motor::stop();
+            reply.println("Lidar stepper stopped.");
+            break;
+
         case RobotCommand::NONE:
         default:
             break;
+        }
+    }
+
+    void processTextCommand(const String &rawText, Stream &reply)
+    {
+        String text = rawText;
+        text.trim();
+        if (text.length() == 0)
+        {
+            return;
+        }
+
+        int firstSpace = text.indexOf(' ');
+        if (firstSpace >= 0)
+        {
+            String prefix = text.substring(0, firstSpace);
+            prefix.toLowerCase();
+            if (prefix == "sound")
+            {
+                text = text.substring(firstSpace + 1);
+                text.trim();
+            }
+        }
+
+        if (speaker_sounds::playSoundByName(text.c_str()))
+        {
+            reply.print("Sound: ");
+            reply.println(text);
+        }
+        else
+        {
+            reply.print("Unknown sound: ");
+            reply.println(text);
         }
     }
 
@@ -155,6 +230,23 @@ namespace
         while (input.available() > 0)
         {
             const char c = static_cast<char>(input.read());
+
+            if (c == '!')
+            {
+                String textBuffer;
+                while (input.available() > 0)
+                {
+                    const char next = static_cast<char>(input.read());
+                    if (next == '\n' || next == '\r' || next == ';')
+                    {
+                        break;
+                    }
+                    textBuffer += next;
+                }
+                processTextCommand(textBuffer, reply);
+                continue;
+            }
+
             const RobotCommand command = parseCommand(c);
             processCommand(command, reply);
         }
@@ -169,8 +261,9 @@ void setup()
     serialBt.begin(BT_DEVICE_NAME);
 
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
-    lidar_scan_motor::begin({LIDAR_SCAN_IN1, LIDAR_SCAN_IN2});
-    lidar_scan_motor::moveMotor(1, 120);
+    movement::setDriveTrim(3, -3);
+    lidar_scan_motor::begin({LIDAR_STEP_A, LIDAR_STEP_B, LIDAR_STEP_C, LIDAR_STEP_D});
+    lidar_scan_motor::moveMotor(1, 160);
 
     speaker_sounds::begin(SPEAKER_PIN);
 
@@ -206,6 +299,7 @@ void loop()
     serviceInput(serialBt, serialBt);
 
     imu.update();
+    lidar_scan_motor::update();
     if (lidar.update() && mapper.isSessionActive())
     {
         const robot_map::ImuPose pose = {

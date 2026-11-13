@@ -1,0 +1,15 @@
+Motion: FORWARD
+Motion: BACKWARD
+Motion: FORWARD
+Motion: BACKWARD
+Motion: TURN_LEFT
+Motion: FORWARD
+Motion: BACKWARD
+Mapping started: session 1 -> /map_session_0001.csv
+Mapping stopped: session 1 saved to /map_session_0001.csv
+Sound: mad
+MAP_BEGIN
+index,timestamp_ms,lidar_step,distance_cm,scan_angle_rad,world_x,world_y,world_z
+MAP_END count=0
+Map data sent over Bluetooth.
+Motion: STOP

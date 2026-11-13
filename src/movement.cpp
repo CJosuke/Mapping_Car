@@ -6,6 +6,8 @@ namespace movement
     {
         DrivePins activePins{};
         bool initialized = false;
+        int8_t leftTrimPercent = 0;
+        int8_t rightTrimPercent = 0;
 
         constexpr uint8_t CH_RIGHT_IN1 = 0;
         constexpr uint8_t CH_RIGHT_IN2 = 1;
@@ -18,6 +20,19 @@ namespace movement
         {
             const uint16_t maxDuty = (1U << pwmBits) - 1U;
             return (duty > maxDuty) ? static_cast<uint8_t>(maxDuty) : duty;
+        }
+
+        uint8_t applyTrim(uint8_t baseDuty, int8_t trimPercent)
+        {
+            if (trimPercent == 0)
+            {
+                return baseDuty;
+            }
+
+            const int32_t adjusted = static_cast<int32_t>(baseDuty) * (100 + trimPercent) / 100;
+            const int32_t clamped = (adjusted < 0) ? 0 : (adjusted > 255) ? 255
+                                                                          : adjusted;
+            return static_cast<uint8_t>(clamped);
         }
 
         void applyWheel(WheelDirection direction, uint8_t channelA, uint8_t channelB, uint8_t duty)
@@ -60,6 +75,18 @@ namespace movement
         stop();
     }
 
+    void setDriveTrim(int8_t leftTrimPercentValue, int8_t rightTrimPercentValue)
+    {
+        leftTrimPercent = leftTrimPercentValue;
+        rightTrimPercent = rightTrimPercentValue;
+    }
+
+    void clearDriveTrim()
+    {
+        leftTrimPercent = 0;
+        rightTrimPercent = 0;
+    }
+
     void moveBasic(WheelDirection leftWheel, WheelDirection rightWheel, uint8_t power)
     {
         if (!initialized)
@@ -68,8 +95,11 @@ namespace movement
         }
 
         const uint8_t duty = clampDuty(power);
-        applyWheel(rightWheel, CH_RIGHT_IN1, CH_RIGHT_IN2, duty);
-        applyWheel(leftWheel, CH_LEFT_IN1, CH_LEFT_IN2, duty);
+        const uint8_t leftDuty = applyTrim(duty, leftTrimPercent);
+        const uint8_t rightDuty = applyTrim(duty, rightTrimPercent);
+
+        applyWheel(rightWheel, CH_RIGHT_IN1, CH_RIGHT_IN2, rightDuty);
+        applyWheel(leftWheel, CH_LEFT_IN1, CH_LEFT_IN2, leftDuty);
     }
 
     void stop()
