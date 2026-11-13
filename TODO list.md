@@ -2,12 +2,12 @@
 
 ## Current feature: joystick motion controller
 
-- [ ] Create joystick angle-to-motor power functions for 0-360 degree motion targeting
+- [x] Create joystick angle-to-motor power functions for 0-360 degree motion targeting
   - Angle convention: 90 = forward, 0 = right, 180 = backward, 270 = left
   - Convert the joystick direction into left and right wheel power adjustments
   - Include a deadzone and speed scaling layer
 
-- [ ] Add a controller ESP32 project under a dedicated controller folder with its own PlatformIO build
+- [x] Add a controller ESP32 project under a dedicated controller folder with its own PlatformIO build
   - Create the controller firmware structure separately from the robot firmware
   - Keep the controller code isolated from the main car project for easier testing
 

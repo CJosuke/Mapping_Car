@@ -4,6 +4,9 @@
 **/.pio/
 .pio/
 
+# Controller build output
+/controller/.pio/
+
 # Explicit firmware test build outputs
 /firmware_tests/imu_test/.pio/
 /firmware_tests/h_bridge_test/.pio/
