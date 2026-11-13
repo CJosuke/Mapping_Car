@@ -13,6 +13,7 @@
 namespace
 {
     constexpr char BT_DEVICE_NAME[] = "MAPril_Robot";
+    constexpr char BT_PAIR_PIN[] = "1234";
 
     constexpr uint8_t RIGHT_IN1 = 26;
     constexpr uint8_t RIGHT_IN2 = 27;
@@ -265,6 +266,12 @@ void setup()
     delay(300);
 
     serialBt.begin(BT_DEVICE_NAME);
+    serialBt.setPin(BT_PAIR_PIN, sizeof(BT_PAIR_PIN) - 1);
+    Serial.println("Bluetooth server ready.");
+    Serial.print("BT name: ");
+    Serial.println(BT_DEVICE_NAME);
+    Serial.print("BT pair pin: ");
+    Serial.println(BT_PAIR_PIN);
 
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
     movement::setDriveTrim(3, -3);
