@@ -23,7 +23,7 @@
   - Full stick deflection should produce the fastest drive, near-center should be slowest
   - Confirm the car can drive smoothly in all directions
 
-- [ ] Implement the sounds menu
+- [x] Implement the sounds menu
   - Show the available sound list
   - Trigger the selected sound on the robot or controller output
 
