@@ -84,7 +84,12 @@ namespace lidar_scan_motor
         return absoluteStepCount - zeroStepCount;
     }
 
-    void moveMotor(int8_t direction, uint8_t speed)
+    bool isRunning()
+    {
+        return initialized && running;
+    }
+
+    void moveMotor(int8_t direction)
     {
         if (!initialized)
         {
@@ -99,14 +104,8 @@ namespace lidar_scan_motor
 
         sweepMode = false;
         currentDirection = direction > 0 ? 1 : -1;
+        stepDelayMs = 6U;
         running = true;
-
-        if (speed > 0)
-        {
-            const uint32_t requestedDelay = 6U;
-            stepDelayMs = applySpeedMultiplier(requestedDelay);
-        }
-
         lastStepMs = millis();
     }
 
@@ -117,12 +116,17 @@ namespace lidar_scan_motor
             return;
         }
 
+        stepDelayMs = 6U;
+        stepIndex = 0;
+        absoluteStepCount = 0;
+        zeroStepCount = 0;
         resetZero();
         sweepMode = true;
         sweepDirection = 1;
         sweepTargetSteps = SWEEP_STEPS_PER_360;
         currentDirection = 1;
         running = true;
+        writeStep(stepIndex);
         lastStepMs = millis();
     }
 
@@ -188,6 +192,8 @@ namespace lidar_scan_motor
 
         running = false;
         sweepMode = false;
+        stepIndex = 0;
+        lastStepMs = millis();
         digitalWrite(activePins.phaseA, LOW);
         digitalWrite(activePins.phaseB, LOW);
         digitalWrite(activePins.phaseC, LOW);

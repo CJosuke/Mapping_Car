@@ -61,4 +61,8 @@
   - Confirm sound triggers fire at the correct times
   - Check audio volume and clarity on the actual robot hardware
 
+- [ ] Pair controller to robot over Bluetooth
+  - We were not able to complete pairing in the current setup
+  - Controller-to-robot connection needs a dedicated follow-up fix before full end-to-end testing
+
 > Add any future work requests to this file as needed.

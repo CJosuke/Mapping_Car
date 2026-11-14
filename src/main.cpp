@@ -13,7 +13,6 @@
 namespace
 {
     constexpr char BT_DEVICE_NAME[] = "MAPril_Robot";
-    constexpr char BT_PAIR_PIN[] = "1234";
 
     constexpr uint8_t RIGHT_IN1 = 26;
     constexpr uint8_t RIGHT_IN2 = 27;
@@ -22,8 +21,8 @@ namespace
 
     constexpr uint8_t SPEAKER_PIN = 25;
 
-    constexpr int8_t LIDAR_RX_PIN = 16;
-    constexpr int8_t LIDAR_TX_PIN = 17;
+    constexpr int8_t LIDAR_RX_PIN = 17;
+    constexpr int8_t LIDAR_TX_PIN = 16;
 
     constexpr uint8_t LIDAR_STEP_A = 18;
     constexpr uint8_t LIDAR_STEP_B = 19;
@@ -41,7 +40,9 @@ namespace
 
     uint8_t currentSpeedDuty = SPEED_DUTY_2;
     uint32_t lastTelemetryMs = 0;
-    int32_t lidarStepCounter = 0;
+    uint32_t lidarStepCounterUniversal = 0;
+    uint32_t lidarStepCounterLocal = 0;
+    bool lidarStepperEnabled = false;
     bool telemetryStreamEnabled = false;
 
     void executeMovement(RobotCommand command)
@@ -143,7 +144,6 @@ namespace
             {
                 if (mapper.startSession())
                 {
-                    lidarStepCounter = 0;
                     imu.zeroYaw();
                     reply.print("Mapping started: session ");
                     reply.print(mapper.currentSessionIndex());
@@ -179,13 +179,30 @@ namespace
             break;
 
         case RobotCommand::STEPPER_START:
-            lidar_scan_motor::startSweep360();
-            reply.println("Lidar stepper sweep started: continuous 360° forward and reverse sweep.");
+            if (!lidar_scan_motor::isRunning())
+            {
+                lidarStepCounterLocal = 0;
+                lidar_scan_motor::startSweep360();
+                lidarStepperEnabled = true;
+                reply.println("Lidar stepper sweep started: continuous 360° forward and reverse sweep.");
+            }
+            else
+            {
+                reply.println("Lidar stepper already running.");
+            }
             break;
 
         case RobotCommand::STEPPER_STOP:
-            lidar_scan_motor::stop();
-            reply.println("Lidar stepper stopped.");
+            if (lidar_scan_motor::isRunning())
+            {
+                lidar_scan_motor::stop();
+                lidarStepperEnabled = false;
+                reply.println("Lidar stepper stopped.");
+            }
+            else
+            {
+                reply.println("Lidar stepper already stopped.");
+            }
             break;
 
         case RobotCommand::TELEMETRY_TOGGLE:
@@ -266,18 +283,18 @@ void setup()
     delay(300);
 
     serialBt.begin(BT_DEVICE_NAME);
-    serialBt.setPin(BT_PAIR_PIN, sizeof(BT_PAIR_PIN) - 1);
     Serial.println("Bluetooth server ready.");
     Serial.print("BT name: ");
     Serial.println(BT_DEVICE_NAME);
-    Serial.print("BT pair pin: ");
-    Serial.println(BT_PAIR_PIN);
 
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
     movement::setDriveTrim(3, -3);
     lidar_scan_motor::begin({LIDAR_STEP_A, LIDAR_STEP_B, LIDAR_STEP_C, LIDAR_STEP_D});
     lidar_scan_motor::resetZero();
-    lidar_scan_motor::startSweep360();
+    lidar_scan_motor::stop();
+    lidarStepperEnabled = false;
+    lidarStepCounterUniversal = 0;
+    lidarStepCounterLocal = 0;
 
     speaker_sounds::begin(SPEAKER_PIN);
 
@@ -314,6 +331,18 @@ void loop()
 
     imu.update();
     lidar_scan_motor::update();
+
+    if (lidar_scan_motor::isRunning())
+    {
+        ++lidarStepCounterUniversal;
+        ++lidarStepCounterLocal;
+        lidarStepperEnabled = true;
+    }
+    else
+    {
+        lidarStepperEnabled = false;
+    }
+
     if (lidar.update() && mapper.isSessionActive())
     {
         const robot_map::ImuPose pose = {
@@ -322,8 +351,7 @@ void loop()
             imu.getZ(),
             imu.getYawRad()};
 
-        mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounter, millis());
-        ++lidarStepCounter;
+        mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounterLocal, millis());
     }
 
     const uint32_t now = millis();

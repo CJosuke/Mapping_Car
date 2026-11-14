@@ -4,7 +4,9 @@ import argparse
 import os
 import select
 import sys
+import termios
 import time
+import tty
 from datetime import datetime
 from pathlib import Path
 
@@ -59,8 +61,23 @@ def print_help():
     print("\nTip: keep the robot connected first with: blueutil --connect \"MAPril_Robot\"")
 
 
+def enable_raw_keyboard():
+    if not sys.stdin.isatty():
+        return None
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    tty.setcbreak(fd)
+    return old_settings
+
+
+def restore_keyboard(old_settings):
+    if old_settings is not None:
+        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old_settings)
+
+
 def main():
     args = parse_args()
+    old_settings = enable_raw_keyboard()
     log_dir = ensure_log_dir(args.log_dir)
     session_file = log_dir / f"robot_bt_session_{timestamp_label()}.log"
     current_map_file = None
@@ -90,10 +107,12 @@ def main():
                 text = data.decode("utf-8", errors="replace")
                 if text:
                     print(text, end="")
-                    session_file.write_text(
-                        session_file.read_text() + text if session_file.exists() else text,
-                        encoding="utf-8",
-                    )
+                    if session_file.exists():
+                        with open(session_file, "a", encoding="utf-8") as log_fp:
+                            log_fp.write(text)
+                    else:
+                        with open(session_file, "w", encoding="utf-8") as log_fp:
+                            log_fp.write(text)
 
                     if "MAP_BEGIN" in text:
                         in_map_payload = True
@@ -112,7 +131,7 @@ def main():
                             print(f"\n[map capture saved -> {current_map_file}]")
                             current_map_file = None
 
-            # Read keyboard input without blocking.
+            # Read keyboard input without blocking. In raw mode each key arrives immediately.
             ready, _, _ = select.select([sys.stdin], [], [], 0.05)
             if ready:
                 key = sys.stdin.read(1)
@@ -120,7 +139,7 @@ def main():
                     continue
 
                 cmd = key.lower()
-                if cmd in {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "j", "m", "t", "c", "b", "y", "q", "r", "h", "?", "p", "q"}:
+                if cmd in {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "j", "m", "t", "c", "b", "y", "q", "r", "h", "?", "p"}:
                     if cmd == "q":
                         print("\nExiting logger.")
                         break
@@ -128,7 +147,6 @@ def main():
                     if cmd == "h":
                         print_help()
 
-                    # Send the letter command as-is to the robot.
                     ser.write(cmd.encode("ascii"))
                     ser.write(b"\n")
                     print(f"[sent: {cmd}]")
@@ -145,6 +163,7 @@ def main():
             time.sleep(0.02)
 
     finally:
+        restore_keyboard(old_settings)
         ser.close()
         print("\nBluetooth logger closed.")
 

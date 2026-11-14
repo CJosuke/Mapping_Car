@@ -7,7 +7,6 @@
 namespace
 {
     constexpr char ROBOT_DEVICE_NAME[] = "MAPril_Robot";
-    constexpr char BT_PAIR_PIN[] = "1234";
     constexpr uint8_t STATUS_LED = 33;
     constexpr uint8_t JOYSTICK_X_PIN = 34;
     constexpr uint8_t JOYSTICK_Y_PIN = 35;
@@ -880,9 +879,7 @@ void setup()
     display.display();
 
     controllerBt.begin("MAPril_Controller");
-    controllerBt.setPin(BT_PAIR_PIN, sizeof(BT_PAIR_PIN) - 1);
     logDebug("Controller boot completed.");
-    logDebug(String("BT pair pin: ") + BT_PAIR_PIN);
     logDebug(String("Target robot: ") + ROBOT_DEVICE_NAME);
     logDebug(String("Joystick center: X=") + joystickCenterX + " Y=" + joystickCenterY);
     renderOledMenu();

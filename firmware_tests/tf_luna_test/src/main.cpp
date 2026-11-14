@@ -4,8 +4,8 @@
 
 namespace
 {
-    constexpr int8_t LIDAR_RX_PIN = 16;
-    constexpr int8_t LIDAR_TX_PIN = 17;
+    constexpr int8_t LIDAR_RX_PIN = 17;
+    constexpr int8_t LIDAR_TX_PIN = 16;
 }
 
 TfLunaLidar lidar;

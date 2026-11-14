@@ -20,11 +20,11 @@ void setup()
 void loop()
 {
     Serial.println("Forward");
-    lidar_scan_motor::moveMotor(1, 180);
+    lidar_scan_motor::moveMotor(1);
     delay(1500);
 
     Serial.println("Reverse");
-    lidar_scan_motor::moveMotor(-1, 180);
+    lidar_scan_motor::moveMotor(-1);
     delay(1500);
 
     Serial.println("Stop");

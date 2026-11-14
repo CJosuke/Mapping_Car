@@ -15,3 +15,13 @@
 /firmware_tests/tf_luna_and_motor_test/.pio/
 /firmware_tests/tf_luna_motor_test/.pio/
 /firmware_tests/tf_luna_motor_imu_test/.pio/
+
+# Python virtual environments
+.venv/
+venv/
+
+# Local generated data and Python cache
+bluetooth_logs/
+**/__pycache__/
+__pycache__/
+
