@@ -15,7 +15,11 @@ namespace lidar_scan_motor
     void begin(const ScanMotorPins &pins, uint32_t stepDelayMs = 8);
 
     // direction: -1 reverse, 0 stop, +1 forward
-    void moveMotor(int8_t direction, uint8_t speed);
+    void moveMotor(int8_t direction);
+    void startSweep360();
+    void resetZero();
+    long getRelativeStepCount();
+    bool isRunning();
     void update();
     void stop();
 } // namespace lidar_scan_motor

@@ -1,5 +1,7 @@
 #include "movement.h"
 
+#include <math.h>
+
 namespace movement
 {
     namespace
@@ -20,6 +22,40 @@ namespace movement
         {
             const uint16_t maxDuty = (1U << pwmBits) - 1U;
             return (duty > maxDuty) ? static_cast<uint8_t>(maxDuty) : duty;
+        }
+
+        uint8_t clampDutyFromSigned(int16_t duty)
+        {
+            const int32_t absolute = (duty < 0) ? -duty : duty;
+            const int32_t clamped = (absolute > 255) ? 255 : absolute;
+            return static_cast<uint8_t>(clamped);
+        }
+
+        float clampMagnitude(float magnitude)
+        {
+            if (magnitude < 0.0f)
+            {
+                return 0.0f;
+            }
+            if (magnitude > 1.0f)
+            {
+                return 1.0f;
+            }
+            return magnitude;
+        }
+
+        float normalizeAngleDegrees(float angleDegrees)
+        {
+            float normalized = angleDegrees;
+            while (normalized < 0.0f)
+            {
+                normalized += 360.0f;
+            }
+            while (normalized >= 360.0f)
+            {
+                normalized -= 360.0f;
+            }
+            return normalized;
         }
 
         uint8_t applyTrim(uint8_t baseDuty, int8_t trimPercent)
@@ -100,6 +136,46 @@ namespace movement
 
         applyWheel(rightWheel, CH_RIGHT_IN1, CH_RIGHT_IN2, rightDuty);
         applyWheel(leftWheel, CH_LEFT_IN1, CH_LEFT_IN2, leftDuty);
+    }
+
+    void moveDifferential(int16_t leftPower, int16_t rightPower)
+    {
+        if (!initialized)
+        {
+            return;
+        }
+
+        const uint8_t leftDuty = applyTrim(clampDutyFromSigned(leftPower), leftTrimPercent);
+        const uint8_t rightDuty = applyTrim(clampDutyFromSigned(rightPower), rightTrimPercent);
+
+        applyWheel(leftPower >= 0 ? WheelDirection::FORWARD : WheelDirection::REVERSE,
+                   CH_LEFT_IN1, CH_LEFT_IN2, leftDuty);
+        applyWheel(rightPower >= 0 ? WheelDirection::FORWARD : WheelDirection::REVERSE,
+                   CH_RIGHT_IN1, CH_RIGHT_IN2, rightDuty);
+    }
+
+    WheelPower calculateWheelPowersForAngle(float angleDegrees, float magnitude, uint8_t maxPower)
+    {
+        const float normalizedMagnitude = clampMagnitude(magnitude);
+        const float normalizedAngle = normalizeAngleDegrees(angleDegrees);
+        const float angleRadians = normalizedAngle * static_cast<float>(M_PI) / 180.0f;
+
+        const float xComponent = cosf(angleRadians);
+        const float yComponent = sinf(angleRadians);
+
+        const float leftScalar = (yComponent + xComponent) * normalizedMagnitude;
+        const float rightScalar = (yComponent - xComponent) * normalizedMagnitude;
+
+        const int16_t leftPower = static_cast<int16_t>(leftScalar * maxPower);
+        const int16_t rightPower = static_cast<int16_t>(rightScalar * maxPower);
+
+        return {leftPower, rightPower};
+    }
+
+    void moveByAngle(float angleDegrees, float magnitude, uint8_t maxPower)
+    {
+        const WheelPower power = calculateWheelPowersForAngle(angleDegrees, magnitude, maxPower);
+        moveDifferential(power.leftPower, power.rightPower);
     }
 
     void stop()

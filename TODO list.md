@@ -1,6 +1,45 @@
 # TODO List
 
-Only current tasks for now:
+## Current feature: joystick motion controller
+
+- [x] Create joystick angle-to-motor power functions for 0-360 degree motion targeting
+  - Angle convention: 90 = forward, 0 = right, 180 = backward, 270 = left
+  - Convert the joystick direction into left and right wheel power adjustments
+  - Include a deadzone and speed scaling layer
+
+- [x] Add a controller ESP32 project under a dedicated controller folder with its own PlatformIO build
+  - Create the controller firmware structure separately from the robot firmware
+  - Keep the controller code isolated from the main car project for easier testing
+
+- [x] Build the OLED + joystick controller main menu
+  - Motion
+  - Sounds
+  - Map
+  - Help
+
+- [x] Implement the motion menu using the new angle-based drive functions
+  - Use the joystick angle to choose direction
+  - Use joystick distance/strength as the speed control
+  - Full stick deflection should produce the fastest drive, near-center should be slowest
+  - Confirm the car can drive smoothly in all directions
+
+- [x] Implement the sounds menu
+  - Show the available sound list
+  - Trigger the selected sound on the robot or controller output
+
+- [x] Implement the help screen
+  - Show basic controller instructions and menu behavior
+
+- [x] Add a placeholder map display for the map option
+  - For now, show the real-time map data stream or a basic placeholder view
+  - Full map logic will be handled later in a separate branch
+
+- [ ] Validate the joystick controller on hardware
+  - Test direction accuracy across the 0-360 degree range
+  - Verify wall and obstacle behavior during motion tests
+  - Confirm OLED and joystick input feel stable during operation
+
+## Current hardware test tasks
 
 - [ ] Test movement via hardware
   - Verify forward, backward, left turn, right turn, and stop behavior
@@ -21,5 +60,9 @@ Only current tasks for now:
   - Verify speaker outputs for happy, mad, thinking, and curious states
   - Confirm sound triggers fire at the correct times
   - Check audio volume and clarity on the actual robot hardware
+
+- [ ] Pair controller to robot over Bluetooth
+  - We were not able to complete pairing in the current setup
+  - Controller-to-robot connection needs a dedicated follow-up fix before full end-to-end testing
 
 > Add any future work requests to this file as needed.

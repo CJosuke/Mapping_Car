@@ -5,8 +5,8 @@
 
 namespace
 {
-    constexpr int8_t LIDAR_RX_PIN = 16;
-    constexpr int8_t LIDAR_TX_PIN = 17;
+    constexpr int8_t LIDAR_RX_PIN = 17;
+    constexpr int8_t LIDAR_TX_PIN = 16;
     constexpr uint8_t LIDAR_SCAN_IN1 = 33;
     constexpr uint8_t LIDAR_SCAN_IN2 = 13;
 }
@@ -29,7 +29,7 @@ void setup()
 void loop()
 {
     Serial.println("Motor forward");
-    lidar_scan_motor::moveMotor(1, 180);
+    lidar_scan_motor::moveMotor(1);
     delay(1000);
 
     if (lidar.update())
@@ -41,7 +41,7 @@ void loop()
     }
 
     Serial.println("Motor reverse");
-    lidar_scan_motor::moveMotor(-1, 180);
+    lidar_scan_motor::moveMotor(-1);
     delay(1000);
 
     if (lidar.update())

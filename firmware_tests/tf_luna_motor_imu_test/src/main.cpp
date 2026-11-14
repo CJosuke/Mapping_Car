@@ -9,8 +9,8 @@ namespace
 {
     constexpr uint8_t I2C_SDA = 21;
     constexpr uint8_t I2C_SCL = 22;
-    constexpr int8_t LIDAR_RX_PIN = 16;
-    constexpr int8_t LIDAR_TX_PIN = 17;
+    constexpr int8_t LIDAR_RX_PIN = 17;
+    constexpr int8_t LIDAR_TX_PIN = 16;
     constexpr uint8_t LIDAR_SCAN_IN1 = 33;
     constexpr uint8_t LIDAR_SCAN_IN2 = 13;
 }

@@ -48,8 +48,8 @@ namespace robot_map
         }
 
         const float distance = static_cast<float>(lidarDistanceCm) / 100.0f;
-        const float scanAngle = static_cast<float>(lidarMotorStep) * stepAngleRad_;
-        const float worldAngle = imuPose.headingRad + scanAngle;
+        const float scanAngle = imuPose.headingRad;
+        const float worldAngle = imuPose.headingRad;
 
         MapPoint point;
         point.worldX = imuPose.x + (distance * cosf(worldAngle));

@@ -19,6 +19,12 @@ namespace movement
         uint8_t leftIn2;
     };
 
+    struct WheelPower
+    {
+        int16_t leftPower;
+        int16_t rightPower;
+    };
+
     void begin(const DrivePins &pins, uint32_t pwmFreq = 15000, uint8_t pwmBits = 8);
 
     void setDriveTrim(int8_t leftTrimPercent, int8_t rightTrimPercent);
@@ -26,6 +32,11 @@ namespace movement
 
     // Basic movement API requested: left wheel direction, right wheel direction, and power.
     void moveBasic(WheelDirection leftWheel, WheelDirection rightWheel, uint8_t power);
+
+    // Generic differential-drive API for joystick or heading-based inputs.
+    void moveDifferential(int16_t leftPower, int16_t rightPower);
+    WheelPower calculateWheelPowersForAngle(float angleDegrees, float magnitude, uint8_t maxPower = 255);
+    void moveByAngle(float angleDegrees, float magnitude, uint8_t maxPower = 255);
 
     void stop();
 } // namespace movement
