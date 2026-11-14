@@ -32,7 +32,7 @@ The current firmware uses the following GPIO assignments as the source of truth 
 | 23   | Scan motor  | Stepper phase C |
 | 4    | Scan motor  | Stepper phase D |
 
-For the detailed wiring reference, see [WIRING.md](WIRING.md).
+For the detailed wiring reference, see [documentation/WIRING.md](documentation/WIRING.md).
 
 ## Repository layout
 
@@ -40,10 +40,8 @@ For the detailed wiring reference, see [WIRING.md](WIRING.md).
 - `include/` — shared headers for movement, sensors, controller logic, and map support
 - `controller/` — controller-side code and menu / screen logic
 - `firmware_tests/` — focused hardware validation sketches
-- `bluetooth_map_logger.py` — connects to the robot over Bluetooth and logs serial data
-- `map_dump_visualizer.py` — parses saved map dumps and generates plots
-- `serial_usb_control.py` — USB serial control helper
-- `commands.md` — quick command reference for the workflow
+- `scripts/` — host-side Bluetooth logging and map visualization scripts
+- `documentation/` — project documentation, wiring notes, commands, and task tracking
 - `bluetooth_logs/` — saved Bluetooth logs and generated map outputs
 
 ## Features
@@ -104,7 +102,7 @@ Start the host logger:
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
 ```
 
 Start a terminal screen session for raw serial debugging:
@@ -147,7 +145,7 @@ Typical workflow for a mapping session:
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
 blueutil --connect "MAPril_Robot"
-python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
 ```
 
 Then issue movement and mapping commands from the terminal or controller, and dump the saved map data using `P` / `R` as needed. Data is collected into the `bluetooth_logs/` directory and can be visualized with the plotting script.
@@ -159,7 +157,7 @@ Generate plots from the saved map dump files:
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-python map_dump_visualizer.py
+python scripts/map_dump_visualizer.py
 ```
 
 This script parses recorded CSV data, reconstructs robot-relative obstacle positions from IMU heading and lidar distance, and creates saved graphs in the `bluetooth_logs/` output area.
@@ -169,4 +167,4 @@ This script parses recorded CSV data, reconstructs robot-relative obstacle posit
 - The firmware GPIO map is the source of truth for the current hardware revision.
 - The robot uses IMU heading as part of obstacle localization rather than relying on raw stepper count alone.
 - The current work emphasizes live robot sensing, map reconstruction, and controller/menu behavior for operation from a separate controller device.
-- For the exact on-device command list and quick-start examples, see [commands.md](commands.md).
+- For the exact on-device command list and quick-start examples, see [documentation/commands.md](documentation/commands.md).

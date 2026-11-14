@@ -20,6 +20,8 @@ except ImportError as exc:
 
 DEFAULT_PORT = "/dev/cu.MAPril_Robot"
 DEFAULT_BAUD = 115200
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_LOG_DIR = PROJECT_ROOT / "bluetooth_logs"
 
 
 def parse_args():
@@ -31,11 +33,11 @@ def parse_args():
     )
     parser.add_argument("--port", default=os.environ.get("MAPRIL_PORT", DEFAULT_PORT), help="Bluetooth serial port, e.g. /dev/cu.MAPril_Robot")
     parser.add_argument("--baud", type=int, default=DEFAULT_BAUD, help="Serial baud rate")
-    parser.add_argument("--log-dir", default="bluetooth_logs", help="Directory where the logger writes the session and map files")
+    parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger writes the session and map files")
     return parser.parse_args()
 
 
-def ensure_log_dir(path: str):
+def ensure_log_dir(path: str | Path):
     log_dir = Path(path)
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir

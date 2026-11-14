@@ -20,7 +20,7 @@ blueutil --connect "MAPril_Robot"
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
 ```
 
 ## Start terminal screen session for serial debugging
@@ -54,7 +54,7 @@ pio run
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-python map_dump_visualizer.py
+python scripts/map_dump_visualizer.py
 ```
 
 ## Robot-side command shortcuts
@@ -105,7 +105,7 @@ blueutil --disconnect "MAPril_Robot"
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
 blueutil --connect "MAPril_Robot"
-python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
 ```
 
 Then send commands from the terminal or controller to start mapping, move, and dump map logs.
