@@ -1,10 +1,20 @@
 # MAPril
 
-MAPril is a two-wheel ESP32 robot for motion, sensing, and map generation. The current build uses a differential-drive chassis, an IMU, a TF-Luna lidar, a scan stepper, and Bluetooth/USB command control.
+MAPril is an ESP32-based robot platform for motion control, sensing, map generation, and controller-driven navigation. The current build combines differential-drive movement, IMU heading estimation, TF-Luna ranging, a lidar scan stepper, and command-based control over Bluetooth and USB serial.
 
-## Current hardware layout
+## Project purpose
 
-The project uses these active GPIO assignments in the firmware:
+This repository contains the robot firmware, controller-side logic, and host-side scripts used to:
+
+- drive the robot with simple control commands
+- collect IMU and lidar data
+- rotate the lidar scan platform and record obstacle data
+- dump map sessions to a host computer over Bluetooth
+- generate plotted obstacle and travel maps from recorded data
+
+## Current hardware / wiring
+
+The current firmware uses the following GPIO assignments as the source of truth for the active build:
 
 | GPIO | Device      | Purpose         |
 | ---- | ----------- | --------------- |
@@ -12,92 +22,151 @@ The project uses these active GPIO assignments in the firmware:
 | 27   | Right motor | Right wheel IN2 |
 | 32   | Left motor  | Left wheel IN1  |
 | 14   | Left motor  | Left wheel IN2  |
-| 25   | Speaker     | audio output    |
+| 25   | Speaker     | Audio output    |
 | 21   | IMU         | SDA             |
 | 22   | IMU         | SCL             |
 | 16   | TF-Luna     | RX              |
 | 17   | TF-Luna     | TX              |
-| 18   | Scan motor  | stepper phase A |
-| 19   | Scan motor  | stepper phase B |
-| 23   | Scan motor  | stepper phase C |
-| 4    | Scan motor  | stepper phase D |
+| 18   | Scan motor  | Stepper phase A |
+| 19   | Scan motor  | Stepper phase B |
+| 23   | Scan motor  | Stepper phase C |
+| 4    | Scan motor  | Stepper phase D |
 
-For the full wiring reference, see [WIRING.md](WIRING.md).
+For the detailed wiring reference, see [WIRING.md](WIRING.md).
 
-## Current features
+## Repository layout
 
-- Differential drive with independent left/right wheel control
-- IMU pose + heading tracking
-- TF-Luna distance measurements
-- Lidar scan motor control for sweep-style sampling
-- BluetoothSerial and USB serial input for commands
-- SPIFFS-based map session storage
-- CSV map dump over Bluetooth
+- `src/` — robot firmware entry points and runtime logic
+- `include/` — shared headers for movement, sensors, controller logic, and map support
+- `controller/` — controller-side code and menu / screen logic
+- `firmware_tests/` — focused hardware validation sketches
+- `bluetooth_map_logger.py` — connects to the robot over Bluetooth and logs serial data
+- `map_dump_visualizer.py` — parses saved map dumps and generates plots
+- `serial_usb_control.py` — USB serial control helper
+- `commands.md` — quick command reference for the workflow
+- `bluetooth_logs/` — saved Bluetooth logs and generated map outputs
 
-## Command set
+## Features
 
-The robot accepts single-character commands over both serial and Bluetooth:
-
-- W / A / S / D: forward, turn left, backward, turn right
-- X: stop
-- 1 / 2 / 3: speed level
-- J / M / T / C: sound effects
-- R: start/stop mapping session
-- P: dump map data over Bluetooth
-- H or ?: show help
+- Differential drive and wheel control
+- IMU pose and heading tracking
+- TF-Luna distance sampling
+- Lidar stepper sweep logic
+- Bluetooth serial and USB serial command input
+- Map session recording and CSV export
+- Real-time robot telemetry toggles
+- Host-side map visualization and graph generation
 
 ## Build and upload
 
 From the project root:
 
 ```bash
+cd /Users/arthurmahu/Development/Mapping_Car
 pio run
 pio run -t upload
 ```
 
-For monitoring:
+Monitor the serial output:
 
 ```bash
+cd /Users/arthurmahu/Development/Mapping_Car
 pio device monitor -b 115200
 ```
 
-## Bluetooth control
+## Python environment
+
+This project uses a local Python virtual environment for the host-side Bluetooth and plotting tools.
+
+```bash
+cd /Users/arthurmahu/Development/Mapping_Car
+source .venv/bin/activate
+```
+
+## Bluetooth workflow
 
 The robot advertises itself as `MAPril_Robot`.
 
-Connect with:
+Connect from macOS:
 
 ```bash
 blueutil --connect "MAPril_Robot"
 ```
 
-Then open a serial terminal at the device port, for example:
+Disconnect:
 
 ```bash
-screen -S mapimu /dev/cu.MAPril_Robot 115200
+blueutil --disconnect "MAPril_Robot"
 ```
 
-## Map storage
+Start the host logger:
 
-The project stores mapping sessions in the ESP32 SPIFFS filesystem using a session index and CSV point files:
+```bash
+cd /Users/arthurmahu/Development/Mapping_Car
+source .venv/bin/activate
+python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+```
 
-- `/map_session`
-- `/map_session_0001.csv` etc.
-- `/map_sessions.idx`
+Start a terminal screen session for raw serial debugging:
 
-When the robot is recording, it adds each lidar sample with IMU pose and scan metadata to the active session.
+```bash
+screen /dev/cu.MAPril_Robot 115200
+```
 
-## Drive trim calibration
+To exit screen:
 
-The current straight-line tuning for the chassis is a slight left bias:
+```bash
+Ctrl-A, then Ctrl-D
+```
 
-- left wheel trim: +3%
-- right wheel trim: -3%
+## Robot command set
 
-This is the active calibration in the firmware and is intended to compensate for the observed leftward drift while keeping the correction small enough to remain safe and easy to tune.
+The robot accepts single-character commands over serial and Bluetooth.
+
+| Command                                 | Action                            |
+| --------------------------------------- | --------------------------------- |
+| `W`                                     | Forward                           |
+| `A`                                     | Turn left                         |
+| `S`                                     | Backward                          |
+| `D`                                     | Turn right                        |
+| `X`                                     | Stop                              |
+| `1` / `2` / `3`                         | Speed level                       |
+| `K` / `L`                               | Start / stop lidar stepper        |
+| `V`                                     | Toggle live IMU / lidar telemetry |
+| `J` / `M` / `T` / `C` / `B` / `Y` / `Q` | Sound effects                     |
+| `R`                                     | Start / stop mapping session      |
+| `P`                                     | Dump map data over Bluetooth      |
+| `H` / `?`                               | Show help                         |
+| `0`                                     | Disconnect Bluetooth              |
+
+## Mapping flow
+
+Typical workflow for a mapping session:
+
+```bash
+cd /Users/arthurmahu/Development/Mapping_Car
+source .venv/bin/activate
+blueutil --connect "MAPril_Robot"
+python bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+```
+
+Then issue movement and mapping commands from the terminal or controller, and dump the saved map data using `P` / `R` as needed. Data is collected into the `bluetooth_logs/` directory and can be visualized with the plotting script.
+
+## Map visualization
+
+Generate plots from the saved map dump files:
+
+```bash
+cd /Users/arthurmahu/Development/Mapping_Car
+source .venv/bin/activate
+python map_dump_visualizer.py
+```
+
+This script parses recorded CSV data, reconstructs robot-relative obstacle positions from IMU heading and lidar distance, and creates saved graphs in the `bluetooth_logs/` output area.
 
 ## Notes
 
-- GPIO numbers in the firmware are the source of truth for the current build.
-- The mechanical and sensor hardware is treated as separate modules from the custom controller board.
-- The scan motor is currently a provisional 4-wire stepper configuration and should be validated on the bench.
+- The firmware GPIO map is the source of truth for the current hardware revision.
+- The robot uses IMU heading as part of obstacle localization rather than relying on raw stepper count alone.
+- The current work emphasizes live robot sensing, map reconstruction, and controller/menu behavior for operation from a separate controller device.
+- For the exact on-device command list and quick-start examples, see [commands.md](commands.md).
