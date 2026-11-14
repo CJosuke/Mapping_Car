@@ -60,6 +60,9 @@ RobotCommand parseCommand(char input)
     case 'R':
     case 'r':
         return RobotCommand::MAP_TOGGLE;
+    case 'G':
+    case 'g':
+        return RobotCommand::START_SELF_DRIVE;
     case 'P':
     case 'p':
         return RobotCommand::MAP_DUMP;
@@ -108,6 +111,8 @@ const char *commandName(RobotCommand command)
         return "SOUND_SAD";
     case RobotCommand::MAP_TOGGLE:
         return "MAP_TOGGLE";
+    case RobotCommand::START_SELF_DRIVE:
+        return "START_SELF_DRIVE";
     case RobotCommand::MAP_DUMP:
         return "MAP_DUMP";
     case RobotCommand::HELP:
@@ -138,6 +143,7 @@ void printCommandHelp(Stream &out)
     out.println("  J/M/T/C            : quick sounds (happy1, angry1, thinking, curious1)");
     out.println("  B/Y/Q              : quick sounds (sleepy, high, sad)");
     out.println("  R                  : start/stop mapping session");
+    out.println("  G                  : start 3m autonomous drive from origin");
     out.println("  P                  : send map data over Bluetooth");
     out.println("  H or ?             : help");
     out.println("  Bluetooth text     : !happy1, !sound angry2, !sleepy, !high");

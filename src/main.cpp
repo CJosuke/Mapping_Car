@@ -2,6 +2,7 @@
 #include <BluetoothSerial.h>
 #include <Wire.h>
 
+#include "autonomous_driving/autonomous_driving.h"
 #include "controller_logic.h"
 #include "imu_mpu6050.h"
 #include "lidar_scan_motor.h"
@@ -37,13 +38,86 @@ namespace
     ImuMpu6050 imu;
     TfLunaLidar lidar;
     robot_map::MapBuilder mapper;
+    autonomous_driving::SelfDrivingController autonomousDriver;
+
+    constexpr float kDefaultAutonomousTargetMeters = 3.0f;
+    constexpr float kAutonomousClearanceCm = 30.0f;
+    constexpr uint32_t kAutonomousDriveTimeoutSecondsPerMeter = 30U;
 
     uint8_t currentSpeedDuty = SPEED_DUTY_2;
     uint32_t lastTelemetryMs = 0;
     uint32_t lidarStepCounterUniversal = 0;
     uint32_t lidarStepCounterLocal = 0;
+    uint32_t autonomousDriveStartedMs = 0;
+    uint32_t autonomousDriveTimeoutMs = 0;
     bool lidarStepperEnabled = false;
     bool telemetryStreamEnabled = false;
+    bool autonomousDriveRunning = false;
+
+    void startAutonomousDrive(float targetDistanceMeters = kDefaultAutonomousTargetMeters)
+    {
+        const float timeoutSeconds = targetDistanceMeters * kAutonomousDriveTimeoutSecondsPerMeter;
+        autonomousDriveStartedMs = millis();
+        autonomousDriveTimeoutMs = static_cast<uint32_t>(timeoutSeconds * 1000.0f);
+        autonomousDriveRunning = true;
+
+        imu.zeroYaw();
+        autonomousDriver.begin(0.0f, 0.0f, imu.getYawRad());
+        autonomousDriver.setGoal(targetDistanceMeters, kAutonomousClearanceCm, 180.0f, 150.0f, 4000.0f);
+
+        if (!mapper.isSessionActive())
+        {
+            const bool started = mapper.startSession();
+            if (started)
+            {
+                Serial.print("Autonomous mapping started: session ");
+                Serial.print(mapper.currentSessionIndex());
+                Serial.print(" -> ");
+                Serial.println(mapper.currentSessionPath());
+            }
+            else
+            {
+                Serial.println("Autonomous mapping start failed.");
+            }
+        }
+
+        Serial.print("Autonomous drive started: target ");
+        Serial.print(targetDistanceMeters, 1);
+        Serial.print(" m, timeout ");
+        Serial.print(timeoutSeconds, 0);
+        Serial.println(" s");
+    }
+
+    void stopAutonomousDrive(bool goalReached = false)
+    {
+        if (!autonomousDriveRunning)
+        {
+            return;
+        }
+
+        autonomousDriveRunning = false;
+        autonomousDriver.reset();
+
+        if (mapper.isSessionActive())
+        {
+            mapper.stopSession();
+        }
+
+        sendMapDataOverBluetooth(serialBt, mapper);
+        if (goalReached)
+        {
+            Serial.println("Autonomous drive complete: goal reached.");
+        }
+        else
+        {
+            Serial.println("Autonomous drive stopped: timeout or manual stop.");
+        }
+
+        if (serialBt.connected())
+        {
+            serialBt.println(goalReached ? "AUTO_DRIVE_GOAL_REACHED" : "AUTO_DRIVE_STOPPED");
+        }
+    }
 
     void executeMovement(RobotCommand command)
     {
@@ -162,6 +236,19 @@ namespace
                 reply.print(mapper.currentSessionIndex());
                 reply.print(" saved to ");
                 reply.println(mapper.currentSessionPath());
+            }
+            break;
+
+        case RobotCommand::START_SELF_DRIVE:
+            if (autonomousDriveRunning)
+            {
+                stopAutonomousDrive(false);
+                reply.println("Autonomous drive stopped.");
+            }
+            else
+            {
+                startAutonomousDrive(kDefaultAutonomousTargetMeters);
+                reply.println("Autonomous drive started: default target 3.0 m");
             }
             break;
 
@@ -352,6 +439,27 @@ void loop()
             imu.getYawRad()};
 
         mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounterLocal, millis());
+    }
+
+    if (autonomousDriveRunning)
+    {
+        autonomousDriver.updatePose(imu.getX(), imu.getY(), imu.getYawRad());
+
+        const float frontDistanceCm = lidar.getDistanceCm();
+        const float leftDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
+        const float rightDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
+
+        autonomousDriver.update(0.05f, frontDistanceCm, leftDistanceCm, rightDistanceCm, millis());
+        movement::moveDifferential(autonomousDriver.leftPower(), autonomousDriver.rightPower());
+
+        if (autonomousDriver.reachedGoal())
+        {
+            stopAutonomousDrive(true);
+        }
+        else if ((millis() - autonomousDriveStartedMs) >= autonomousDriveTimeoutMs)
+        {
+            stopAutonomousDrive(false);
+        }
     }
 
     const uint32_t now = millis();

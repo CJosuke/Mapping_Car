@@ -34,6 +34,7 @@ def parse_args():
     parser.add_argument("--port", default=os.environ.get("MAPRIL_PORT", DEFAULT_PORT), help="Bluetooth serial port, e.g. /dev/cu.MAPril_Robot")
     parser.add_argument("--baud", type=int, default=DEFAULT_BAUD, help="Serial baud rate")
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger writes the session and map files")
+    parser.add_argument("--data-prefix", default="mission", help="Prefix used for generated capture names (example: mission_YYYYMMDD_HHMMSS_001)")
     return parser.parse_args()
 
 
@@ -41,6 +42,25 @@ def ensure_log_dir(path: str | Path):
     log_dir = Path(path)
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir
+
+
+def next_run_label(log_dir: Path, prefix: str = "mission") -> str:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    index = 1
+    while True:
+        label = f"{prefix}_{timestamp}_{index:03d}"
+        if not (log_dir / label).exists():
+            return label
+        index += 1
+
+
+def create_run_bundle(log_dir: Path, prefix: str = "mission") -> tuple[Path, Path, Path]:
+    label = next_run_label(log_dir, prefix)
+    run_dir = log_dir / label
+    run_dir.mkdir(parents=True, exist_ok=False)
+    session_file = run_dir / f"{label}_session.log"
+    dump_file = run_dir / f"{label}_map.csv"
+    return run_dir, session_file, dump_file
 
 
 def timestamp_label():
@@ -55,6 +75,7 @@ def print_help():
     print("  0              = disconnect Bluetooth")
     print("  l/k            = start/stop lidar stepper")
     print("  v              = toggle live IMU/Lidar telemetry")
+    print("  g              = start autonomous drive (default 3m target)")
     print("  j/m/t/c/b/y/q  = quick sounds")
     print("  r              = start/stop mapping session")
     print("  p              = send MAP_DUMP over Bluetooth and save the returned CSV")
@@ -81,8 +102,8 @@ def main():
     args = parse_args()
     old_settings = enable_raw_keyboard()
     log_dir = ensure_log_dir(args.log_dir)
-    session_file = log_dir / f"robot_bt_session_{timestamp_label()}.log"
-    current_map_file = None
+    run_dir, session_file, dump_file = create_run_bundle(log_dir, args.data_prefix)
+    current_map_file = dump_file
     in_map_payload = False
 
     print(f"Opening Bluetooth serial port: {args.port}")
@@ -118,7 +139,7 @@ def main():
 
                     if "MAP_BEGIN" in text:
                         in_map_payload = True
-                        current_map_file = log_dir / f"map_dump_{timestamp_label()}.csv"
+                        current_map_file = run_dir / f"{run_dir.name}_map.csv"
                         current_map_file.write_text("", encoding="utf-8")
                         current_map_file.write_text(text + "\n", encoding="utf-8")
                         print(f"\n[map capture started -> {current_map_file}]")
@@ -141,7 +162,7 @@ def main():
                     continue
 
                 cmd = key.lower()
-                if cmd in {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "j", "m", "t", "c", "b", "y", "q", "r", "h", "?", "p"}:
+                if cmd in {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "g", "j", "m", "t", "c", "b", "y", "q", "r", "h", "?", "p"}:
                     if cmd == "q":
                         print("\nExiting logger.")
                         break
@@ -155,6 +176,8 @@ def main():
 
                     if cmd == "p":
                         print("[waiting for MAP_BEGIN/MAP_END payload...]")
+                    elif cmd == "g":
+                        print("[waiting for autonomous-drive MAP_BEGIN/MAP_END payload...]")
 
                 elif key == "\x03":
                     print("\nExiting logger.")
