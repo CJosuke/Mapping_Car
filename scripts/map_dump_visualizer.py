@@ -192,9 +192,7 @@ def summarize(frame: pd.DataFrame, path: Path, out_dir: Path) -> None:
 
 
 def process_file(path: Path) -> None:
-    suffix = path.stem.split("_")[-1]
-    location_name = f"mapped data _{suffix}"
-    output_dir = LOG_DIR / location_name
+    output_dir = path.parent
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for stale_name in ["topdown_depth_map.png", "z_depth_profile.png", "3d_point_cloud.png", "distance_vs_angle.png"]:
@@ -215,8 +213,10 @@ def process_file(path: Path) -> None:
 def main() -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     files = sorted(LOG_DIR.glob("map_dump_*.csv"))
+    files.extend(sorted(LOG_DIR.glob("**/*_map.csv")))
+    files = sorted(set(files))
     if not files:
-        raise FileNotFoundError(f"No map_dump_*.csv files found in {LOG_DIR}")
+        raise FileNotFoundError(f"No map dump csv files found in {LOG_DIR}")
 
     for csv_path in files:
         process_file(csv_path)

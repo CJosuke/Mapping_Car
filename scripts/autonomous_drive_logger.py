@@ -14,7 +14,7 @@ def parse_args():
     parser.add_argument("--port", default=DEFAULT_PORT, help="Bluetooth serial port, e.g. /dev/cu.MAPril_Robot")
     parser.add_argument("--baud", type=int, default=DEFAULT_BAUD, help="Serial baud rate")
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger stores captured mission data")
-    parser.add_argument("--data-prefix", default="autodrive", help="Prefix used for the output capture directory and file names")
+    parser.add_argument("--data-prefix", default="MD", help="Prefix used for the output capture directory and file names")
     return parser.parse_args()
 
 

@@ -34,7 +34,7 @@ def parse_args():
     parser.add_argument("--port", default=os.environ.get("MAPRIL_PORT", DEFAULT_PORT), help="Bluetooth serial port, e.g. /dev/cu.MAPril_Robot")
     parser.add_argument("--baud", type=int, default=DEFAULT_BAUD, help="Serial baud rate")
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger writes the session and map files")
-    parser.add_argument("--data-prefix", default="mission", help="Prefix used for generated capture names (example: mission_YYYYMMDD_HHMMSS_001)")
+    parser.add_argument("--data-prefix", default="MD", help="Prefix used for generated capture names (example: MD_11-15-26_001)")
     return parser.parse_args()
 
 
@@ -45,16 +45,16 @@ def ensure_log_dir(path: str | Path):
 
 
 def next_run_label(log_dir: Path, prefix: str = "mission") -> str:
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    date_part = datetime.now().strftime("%m-%d-%y")
     index = 1
     while True:
-        label = f"{prefix}_{timestamp}_{index:03d}"
+        label = f"{prefix}_{date_part}_{index:03d}"
         if not (log_dir / label).exists():
             return label
         index += 1
 
 
-def create_run_bundle(log_dir: Path, prefix: str = "mission") -> tuple[Path, Path, Path]:
+def create_run_bundle(log_dir: Path, prefix: str = "MD") -> tuple[Path, Path, Path]:
     label = next_run_label(log_dir, prefix)
     run_dir = log_dir / label
     run_dir.mkdir(parents=True, exist_ok=False)
