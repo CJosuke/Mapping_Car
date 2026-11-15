@@ -73,7 +73,14 @@ def save_figure(fig: plt.Figure, out_path: Path) -> None:
     plt.close(fig)
 
 
-def prepare_relative_frame(frame: pd.DataFrame) -> pd.DataFrame:
+def apply_controlled_run_transform(frame: pd.DataFrame) -> pd.DataFrame:
+    """Apply the same control-run geometry transform used for the legacy graphing output.
+
+    The transform does three things consistently for every capture:
+    1. makes the first sample the origin,
+    2. computes the relative x/y/z offsets from that origin,
+    3. projects each lidar hit back into the robot-relative plane using the heading math.
+    """
     out = frame.copy().sort_values("index").reset_index(drop=True)
     start_x = out["world_x"].iloc[0]
     start_y = out["world_y"].iloc[0]
@@ -195,7 +202,7 @@ def process_file(path: Path) -> None:
         if stale_path.exists():
             stale_path.unlink()
 
-    frame = prepare_relative_frame(parse_map_dump(path))
+    frame = apply_controlled_run_transform(parse_map_dump(path))
     frame.to_csv(output_dir / "processed_points_relative.csv", index=False)
 
     summarize(frame, path, output_dir)
