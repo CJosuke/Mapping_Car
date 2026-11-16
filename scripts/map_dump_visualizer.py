@@ -191,6 +191,22 @@ def filter_inliers_95_and_fill(values: np.ndarray, sigma: float = OUTLIER_SIGMA)
     return filtered, inliers, mean, std
 
 
+def apply_initial_calibration_offset(values: np.ndarray, stop_mask: np.ndarray, window_size: int = 8) -> tuple[np.ndarray, float]:
+    arr = values.copy().astype(float)
+    baseline_idx = np.where(stop_mask)[0]
+    if baseline_idx.size == 0:
+        baseline_idx = np.arange(min(window_size, len(arr)))
+
+    baseline_idx = baseline_idx[: min(len(baseline_idx), window_size)]
+    baseline_idx = baseline_idx[np.isfinite(arr[baseline_idx])]
+    if baseline_idx.size == 0:
+        return arr, 0.0
+
+    offset = float(np.nanmean(arr[baseline_idx]))
+    arr = arr - offset
+    return arr, offset
+
+
 def build_world_sampled_path(frame: pd.DataFrame, step: int) -> pd.DataFrame:
     stride = max(1, int(step))
     source = frame.sort_values("index").copy()
@@ -251,6 +267,9 @@ def estimate_pose_from_logged_data(frame: pd.DataFrame, smoothing_window: int = 
     accel_x_g_raw = out["world_x"].to_numpy(dtype=float) - out["distance_m"].to_numpy(dtype=float) * np.cos(heading_raw)
     accel_y_g_raw = out["world_y"].to_numpy(dtype=float) - out["distance_m"].to_numpy(dtype=float) * np.sin(heading_raw)
 
+    accel_x_g_raw, _ = apply_initial_calibration_offset(accel_x_g_raw, stop_mask)
+    accel_y_g_raw, _ = apply_initial_calibration_offset(accel_y_g_raw, stop_mask)
+
     accel_x_g_raw[stop_mask] = 0.0
     accel_y_g_raw[stop_mask] = 0.0
 
@@ -263,6 +282,8 @@ def estimate_pose_from_logged_data(frame: pd.DataFrame, smoothing_window: int = 
     # Rotate body acceleration vectors into world frame using heading.
     accel_x_ms2_world_raw = (accel_x_ms2_body * np.cos(heading)) - (accel_y_ms2_body * np.sin(heading))
     accel_y_ms2_world_raw = (accel_x_ms2_body * np.sin(heading)) + (accel_y_ms2_body * np.cos(heading))
+    accel_x_ms2_world_raw, _ = apply_initial_calibration_offset(accel_x_ms2_world_raw, stop_mask)
+    accel_y_ms2_world_raw, _ = apply_initial_calibration_offset(accel_y_ms2_world_raw, stop_mask)
     accel_x_ms2_world_raw[stop_mask] = 0.0
     accel_y_ms2_world_raw[stop_mask] = 0.0
 
