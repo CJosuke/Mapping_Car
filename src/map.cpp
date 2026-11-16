@@ -110,7 +110,16 @@ namespace robot_map
             return false;
         }
 
+        sessionFile_ = SPIFFS.open(currentSessionPath_, FILE_APPEND);
+        if (!sessionFile_)
+        {
+            currentSessionPath_[0] = '\0';
+            storageReady_ = false;
+            return false;
+        }
+
         currentSessionIndex_ = nextIndex;
+        pendingFlushCount_ = 0;
         sessionActive_ = true;
         return true;
     }
@@ -121,6 +130,14 @@ namespace robot_map
         {
             return true;
         }
+
+        if (sessionFile_)
+        {
+            sessionFile_.flush();
+            sessionFile_.close();
+        }
+
+        pendingFlushCount_ = 0;
 
         sessionActive_ = false;
         return true;
@@ -184,27 +201,38 @@ namespace robot_map
             return false;
         }
 
-        File file = SPIFFS.open(currentSessionPath_, FILE_APPEND);
-        if (!file)
+        if (!sessionFile_)
+        {
+            sessionFile_ = SPIFFS.open(currentSessionPath_, FILE_APPEND);
+        }
+
+        if (!sessionFile_)
         {
             storageReady_ = false;
             return false;
         }
 
-        file.print(point.timestampMs);
-        file.print(',');
-        file.print(point.lidarStep);
-        file.print(',');
-        file.print(point.distanceCm, 2);
-        file.print(',');
-        file.print(point.scanAngleRad, 5);
-        file.print(',');
-        file.print(point.worldX, 4);
-        file.print(',');
-        file.print(point.worldY, 4);
-        file.print(',');
-        file.println(point.worldZ, 4);
-        file.close();
+        sessionFile_.print(point.timestampMs);
+        sessionFile_.print(',');
+        sessionFile_.print(point.lidarStep);
+        sessionFile_.print(',');
+        sessionFile_.print(point.distanceCm, 2);
+        sessionFile_.print(',');
+        sessionFile_.print(point.scanAngleRad, 5);
+        sessionFile_.print(',');
+        sessionFile_.print(point.worldX, 4);
+        sessionFile_.print(',');
+        sessionFile_.print(point.worldY, 4);
+        sessionFile_.print(',');
+        sessionFile_.println(point.worldZ, 4);
+
+        ++pendingFlushCount_;
+        if (pendingFlushCount_ >= 16)
+        {
+            sessionFile_.flush();
+            pendingFlushCount_ = 0;
+        }
+
         return true;
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <FS.h>
 
 namespace robot_map
 {
@@ -63,5 +64,7 @@ namespace robot_map
         char storagePath_[kStoragePathMaxLen] = "/map_session";
         char currentSessionPath_[kStoragePathMaxLen] = "";
         uint32_t currentSessionIndex_ = 0;
+        File sessionFile_;
+        uint16_t pendingFlushCount_ = 0;
     };
 } // namespace robot_map
