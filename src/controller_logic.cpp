@@ -153,7 +153,7 @@ void printCommandHelp(Stream &out)
 void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
 {
     btOut.println("MAP_BEGIN");
-    btOut.println("index,timestamp_ms,lidar_step,distance_cm,scan_angle_rad,world_x,world_y,world_z");
+    btOut.println("index,timestamp_ms,lidar_step,distance_cm,scan_angle_rad,world_x,world_y,world_z,stop_point");
 
     const robot_map::MapPoint *pts = map.points();
     const size_t count = map.pointCount();
@@ -174,7 +174,9 @@ void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
         btOut.print(',');
         btOut.print(pts[i].worldY, 4);
         btOut.print(',');
-        btOut.println(pts[i].worldZ, 4);
+        btOut.print(pts[i].worldZ, 4);
+        btOut.print(',');
+        btOut.println(pts[i].stopPoint ? 1 : 0);
     }
 
     btOut.print("MAP_END count=");

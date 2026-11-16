@@ -40,7 +40,7 @@ namespace robot_map
         initializeStorage();
     }
 
-    bool MapBuilder::addLidarSample(uint16_t lidarDistanceCm, const ImuPose &imuPose, int32_t lidarMotorStep, uint32_t timestampMs)
+    bool MapBuilder::addLidarSample(uint16_t lidarDistanceCm, const ImuPose &imuPose, int32_t lidarMotorStep, uint32_t timestampMs, bool stopPoint)
     {
         if (lidarDistanceCm == 0)
         {
@@ -59,6 +59,7 @@ namespace robot_map
         point.lidarStep = lidarMotorStep;
         point.scanAngleRad = scanAngle;
         point.timestampMs = timestampMs;
+        point.stopPoint = stopPoint;
 
         if (count_ < kMaxPoints)
         {
@@ -224,7 +225,9 @@ namespace robot_map
         sessionFile_.print(',');
         sessionFile_.print(point.worldY, 4);
         sessionFile_.print(',');
-        sessionFile_.println(point.worldZ, 4);
+        sessionFile_.print(point.worldZ, 4);
+        sessionFile_.print(',');
+        sessionFile_.println(point.stopPoint ? 1 : 0);
 
         ++pendingFlushCount_;
         if (pendingFlushCount_ >= 16)

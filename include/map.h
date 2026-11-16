@@ -22,6 +22,7 @@ namespace robot_map
         int32_t lidarStep;
         float scanAngleRad;
         uint32_t timestampMs;
+        bool stopPoint = false;
     };
 
     class MapBuilder
@@ -33,7 +34,7 @@ namespace robot_map
         void begin(float stepAngleDeg = 1.8f, bool persistToStorage = true, const char *storagePath = "/map_session");
 
         // Ingest one fused sample: lidar distance + IMU pose + lidar sweep step index.
-        bool addLidarSample(uint16_t lidarDistanceCm, const ImuPose &imuPose, int32_t lidarMotorStep, uint32_t timestampMs = millis());
+        bool addLidarSample(uint16_t lidarDistanceCm, const ImuPose &imuPose, int32_t lidarMotorStep, uint32_t timestampMs = millis(), bool stopPoint = false);
 
         bool startSession();
         bool stopSession();

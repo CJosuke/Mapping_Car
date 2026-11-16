@@ -43,6 +43,8 @@ namespace
     constexpr float kDefaultAutonomousTargetMeters = 3.0f;
     constexpr float kAutonomousClearanceCm = 30.0f;
     constexpr uint32_t kAutonomousDriveTimeoutSecondsPerMeter = 30U;
+    constexpr uint32_t kMapSessionCalibrationMs = 3000U;
+    constexpr uint32_t kStopReferenceWindowMs = 2000U;
 
     uint8_t currentSpeedDuty = SPEED_DUTY_2;
     uint32_t lastTelemetryMs = 0;
@@ -50,9 +52,22 @@ namespace
     uint32_t lidarStepCounterLocal = 0;
     uint32_t autonomousDriveStartedMs = 0;
     uint32_t autonomousDriveTimeoutMs = 0;
+    uint32_t mappingSessionStartedMs = 0;
+    uint32_t stopCommandStartedMs = 0;
     bool lidarStepperEnabled = false;
     bool telemetryStreamEnabled = false;
     bool autonomousDriveRunning = false;
+    bool stopCommandActive = false;
+
+    bool isMappingCalibrationActive()
+    {
+        return mapper.isSessionActive() && ((millis() - mappingSessionStartedMs) < kMapSessionCalibrationMs);
+    }
+
+    bool isStopReferenceActive()
+    {
+        return stopCommandActive && ((millis() - stopCommandStartedMs) >= kStopReferenceWindowMs);
+    }
 
     void startAutonomousDrive(float targetDistanceMeters = kDefaultAutonomousTargetMeters)
     {
@@ -60,6 +75,8 @@ namespace
         autonomousDriveStartedMs = millis();
         autonomousDriveTimeoutMs = static_cast<uint32_t>(timeoutSeconds * 1000.0f);
         autonomousDriveRunning = true;
+        stopCommandActive = false;
+        stopCommandStartedMs = 0;
 
         imu.zeroYaw();
         autonomousDriver.begin(0.0f, 0.0f, imu.getYawRad());
@@ -97,6 +114,8 @@ namespace
 
         autonomousDriveRunning = false;
         autonomousDriver.reset();
+        stopCommandActive = false;
+        stopCommandStartedMs = 0;
 
         if (mapper.isSessionActive())
         {
@@ -159,6 +178,36 @@ namespace
 
     void processCommand(RobotCommand command, Stream &reply)
     {
+        if (isMappingCalibrationActive())
+        {
+            switch (command)
+            {
+            case RobotCommand::FORWARD:
+            case RobotCommand::BACKWARD:
+            case RobotCommand::TURN_LEFT:
+            case RobotCommand::TURN_RIGHT:
+            case RobotCommand::STOP:
+                reply.println("Mapping calibration active: hold still for 3 seconds.");
+                return;
+            default:
+                break;
+            }
+        }
+
+        if (command == RobotCommand::STOP)
+        {
+            if (!stopCommandActive)
+            {
+                stopCommandStartedMs = millis();
+            }
+            stopCommandActive = true;
+        }
+        else if (command == RobotCommand::FORWARD || command == RobotCommand::BACKWARD || command == RobotCommand::TURN_LEFT || command == RobotCommand::TURN_RIGHT)
+        {
+            stopCommandActive = false;
+            stopCommandStartedMs = 0;
+        }
+
         switch (command)
         {
         case RobotCommand::FORWARD:
@@ -218,11 +267,15 @@ namespace
             {
                 if (mapper.startSession())
                 {
+                    mappingSessionStartedMs = millis();
+                    stopCommandActive = false;
+                    stopCommandStartedMs = 0;
                     imu.zeroYaw();
                     reply.print("Mapping started: session ");
                     reply.print(mapper.currentSessionIndex());
                     reply.print(" -> ");
                     reply.println(mapper.currentSessionPath());
+                    reply.println("Session calibration active: hold robot still for 3 seconds.");
                 }
                 else
                 {
@@ -438,7 +491,11 @@ void loop()
             imu.getZ(),
             imu.getYawRad()};
 
-        mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounterLocal, millis());
+        const bool calibrationStopPoint = isMappingCalibrationActive();
+        const bool sustainedStopPoint = isStopReferenceActive();
+        const bool stopPoint = calibrationStopPoint || sustainedStopPoint;
+
+        mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounterLocal, millis(), stopPoint);
     }
 
     if (autonomousDriveRunning)

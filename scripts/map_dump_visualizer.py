@@ -52,7 +52,7 @@ def parse_map_dump(path: Path) -> pd.DataFrame:
             i += 1
 
         parts = [part.strip() for part in merged.split(",")]
-        if len(parts) == 8:
+        if len(parts) >= 8:
             cleaned_lines.append(",".join(parts))
 
         i += 1
@@ -69,6 +69,8 @@ def parse_map_dump(path: Path) -> pd.DataFrame:
     frame = frame.copy()
     for column in required:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    if "stop_point" in frame.columns:
+        frame["stop_point"] = pd.to_numeric(frame["stop_point"], errors="coerce").fillna(0).astype(bool)
 
     frame = frame.dropna(subset=required).reset_index(drop=True)
     return frame
@@ -241,9 +243,16 @@ def estimate_pose_from_logged_data(frame: pd.DataFrame, smoothing_window: int = 
     heading = pd.Series(heading_raw).rolling(window=INTEGRATION_ROLLING_WINDOW, min_periods=1).mean().to_numpy(dtype=float)
     out["heading_est_rad"] = heading
 
+    stop_mask = np.zeros(len(out), dtype=bool)
+    if "stop_point" in out.columns:
+        stop_mask = pd.to_numeric(out["stop_point"], errors="coerce").fillna(0).astype(bool).to_numpy(dtype=bool)
+
     # Recover IMU accel-like body-frame values (g) from currently logged fields.
     accel_x_g_raw = out["world_x"].to_numpy(dtype=float) - out["distance_m"].to_numpy(dtype=float) * np.cos(heading_raw)
     accel_y_g_raw = out["world_y"].to_numpy(dtype=float) - out["distance_m"].to_numpy(dtype=float) * np.sin(heading_raw)
+
+    accel_x_g_raw[stop_mask] = 0.0
+    accel_y_g_raw[stop_mask] = 0.0
 
     accel_x_g = pd.Series(accel_x_g_raw).rolling(window=INTEGRATION_ROLLING_WINDOW, min_periods=1).mean().to_numpy(dtype=float)
     accel_y_g = pd.Series(accel_y_g_raw).rolling(window=INTEGRATION_ROLLING_WINDOW, min_periods=1).mean().to_numpy(dtype=float)
@@ -254,6 +263,8 @@ def estimate_pose_from_logged_data(frame: pd.DataFrame, smoothing_window: int = 
     # Rotate body acceleration vectors into world frame using heading.
     accel_x_ms2_world_raw = (accel_x_ms2_body * np.cos(heading)) - (accel_y_ms2_body * np.sin(heading))
     accel_y_ms2_world_raw = (accel_x_ms2_body * np.sin(heading)) + (accel_y_ms2_body * np.cos(heading))
+    accel_x_ms2_world_raw[stop_mask] = 0.0
+    accel_y_ms2_world_raw[stop_mask] = 0.0
 
     accel_x_ms2_world, accel_x_inlier, accel_x_mean_raw, accel_x_std_raw = filter_inliers_95_and_fill(accel_x_ms2_world_raw)
     accel_y_ms2_world, accel_y_inlier, accel_y_mean_raw, accel_y_std_raw = filter_inliers_95_and_fill(accel_y_ms2_world_raw)
@@ -274,8 +285,12 @@ def estimate_pose_from_logged_data(frame: pd.DataFrame, smoothing_window: int = 
     # Each velocity sample is derived from the corresponding acceleration sample and its dt.
     # Do not accumulate the previous velocity; this preserves the single-step estimate.
     for i in range(1, n):
-        vel_x[i] = accel_x_ms2_world[i] * dt[i]
-        vel_y[i] = accel_y_ms2_world[i] * dt[i]
+        if stop_mask[i]:
+            vel_x[i] = 0.0
+            vel_y[i] = 0.0
+        else:
+            vel_x[i] = accel_x_ms2_world[i] * dt[i]
+            vel_y[i] = accel_y_ms2_world[i] * dt[i]
 
         v_avg_x = 0.5 * (vel_x[i - 1] + vel_x[i])
         v_avg_y = 0.5 * (vel_y[i - 1] + vel_y[i])
