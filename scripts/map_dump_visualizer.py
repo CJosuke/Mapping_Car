@@ -23,6 +23,32 @@ INTEGRATION_ROLLING_WINDOW = 5
 OUTLIER_SIGMA = 1.0
 
 
+def _repair_broken_data_row(parts: list[str], expected_fields: int) -> list[str]:
+    repaired = [part.strip() for part in parts if part is not None and part.strip() != ""]
+    while len(repaired) > expected_fields:
+        merged = False
+        for i in range(len(repaired) - 1):
+            left = repaired[i]
+            right = repaired[i + 1]
+            if not left or not right:
+                continue
+            candidate = f"{left}{right}"
+            try:
+                float(candidate)
+            except ValueError:
+                continue
+
+            repaired[i] = candidate
+            del repaired[i + 1]
+            merged = True
+            break
+
+        if not merged:
+            break
+
+    return repaired[:expected_fields]
+
+
 def parse_map_dump(path: Path) -> pd.DataFrame:
     raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     cleaned_lines: list[str] = []
@@ -41,19 +67,22 @@ def parse_map_dump(path: Path) -> pd.DataFrame:
             i += 1
             continue
 
-        merged = line
-        while merged.count(",") < 7 and i + 1 < len(raw_lines):
+        parts = [part.strip() for part in line.split(",") if part.strip() != ""]
+        expected_fields = 9
+        while len(parts) < expected_fields and i + 1 < len(raw_lines):
             next_line = raw_lines[i + 1].strip()
             if not next_line or next_line.startswith("MAP_BEGIN") or next_line.startswith("MAP_END") or next_line.startswith("index,"):
                 break
             if not any(ch.isdigit() for ch in next_line):
                 break
-            merged = f"{merged},{next_line}"
+            parts.extend(part.strip() for part in next_line.split(",") if part.strip() != "")
             i += 1
 
-        parts = [part.strip() for part in merged.split(",")]
-        if len(parts) >= 8:
-            cleaned_lines.append(",".join(parts))
+        if len(parts) > expected_fields:
+            parts = _repair_broken_data_row(parts, expected_fields)
+
+        if len(parts) >= expected_fields:
+            cleaned_lines.append(",".join(parts[:expected_fields]))
 
         i += 1
 

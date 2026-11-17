@@ -58,6 +58,18 @@ namespace autonomous_driving
             for (uint8_t x = 0; x < GRID_SIZE; ++x)
             {
                 blocked[x][y] = false;
+                visited[x][y] = false;
+            }
+        }
+    }
+
+    void ObstacleMemory::clearVisited()
+    {
+        for (uint8_t y = 0; y < GRID_SIZE; ++y)
+        {
+            for (uint8_t x = 0; x < GRID_SIZE; ++x)
+            {
+                visited[x][y] = false;
             }
         }
     }
@@ -82,6 +94,20 @@ namespace autonomous_driving
         return containsCell(xIndex, yIndex) && blocked[xIndex][yIndex];
     }
 
+    void ObstacleMemory::setVisitedCell(int xIndex, int yIndex)
+    {
+        if (!containsCell(xIndex, yIndex))
+        {
+            return;
+        }
+        visited[xIndex][yIndex] = true;
+    }
+
+    bool ObstacleMemory::isVisitedCell(int xIndex, int yIndex) const
+    {
+        return containsCell(xIndex, yIndex) && visited[xIndex][yIndex];
+    }
+
     int ObstacleMemory::gridIndexFor(float valueMeters) const
     {
         const int raw = static_cast<int>(valueMeters / GRID_CELL_SIZE_M);
@@ -102,7 +128,7 @@ namespace autonomous_driving
         currentYawRad_ = startYawRad;
         goalActive_ = false;
         goalReached_ = false;
-        state_ = DriveState::IDLE;
+        state_ = DriveState::PRE_SCAN;
         map_.clear();
         setDriveCommand(0, 0);
     }
@@ -139,6 +165,7 @@ namespace autonomous_driving
         currentX_ = x;
         currentY_ = y;
         currentYawRad_ = yawRad;
+        rememberVisitedPosition(x, y);
     }
 
     void SelfDrivingController::rememberObstacle(float worldX, float worldY)
@@ -153,6 +180,20 @@ namespace autonomous_driving
         const int xIndex = map_.gridIndexFor(worldX - startX_);
         const int yIndex = map_.gridIndexFor(worldY - startY_);
         return map_.isBlockedCell(xIndex, yIndex);
+    }
+
+    void SelfDrivingController::rememberVisitedPosition(float worldX, float worldY)
+    {
+        const int xIndex = map_.gridIndexFor(worldX - startX_);
+        const int yIndex = map_.gridIndexFor(worldY - startY_);
+        map_.setVisitedCell(xIndex, yIndex);
+    }
+
+    bool SelfDrivingController::isVisitedArea(float worldX, float worldY) const
+    {
+        const int xIndex = map_.gridIndexFor(worldX - startX_);
+        const int yIndex = map_.gridIndexFor(worldY - startY_);
+        return map_.isVisitedCell(xIndex, yIndex);
     }
 
     void SelfDrivingController::rememberDetectedObstacles(float frontDistanceCm,
@@ -197,24 +238,24 @@ namespace autonomous_driving
         const float rightCheckX = currentX_ + (cosf(rightYaw) * (goal_.safeClearanceCm / 100.0f));
         const float rightCheckY = currentY_ + (sinf(rightYaw) * (goal_.safeClearanceCm / 100.0f));
 
-        const bool leftKnownBlocked = knowsBlockedPath(leftCheckX, leftCheckY);
-        const bool rightKnownBlocked = knowsBlockedPath(rightCheckX, rightCheckY);
+        const bool leftClear = hasUnvisitedClearSide(leftYaw, goal_.safeClearanceCm) && leftDistanceCm > goal_.safeClearanceCm;
+        const bool rightClear = hasUnvisitedClearSide(rightYaw, goal_.safeClearanceCm) && rightDistanceCm > goal_.safeClearanceCm;
 
         if (frontDistanceCm <= goal_.safeClearanceCm)
         {
-            if (!leftKnownBlocked && leftDistanceCm > goal_.safeClearanceCm)
+            if (leftClear)
             {
                 return 1.0f;
             }
-            if (!rightKnownBlocked && rightDistanceCm > goal_.safeClearanceCm)
+            if (rightClear)
             {
                 return -1.0f;
             }
-            if (!leftKnownBlocked)
+            if (hasUnvisitedClearSide(leftYaw, goal_.safeClearanceCm))
             {
                 return 1.0f;
             }
-            if (!rightKnownBlocked)
+            if (hasUnvisitedClearSide(rightYaw, goal_.safeClearanceCm))
             {
                 return -1.0f;
             }
@@ -228,6 +269,13 @@ namespace autonomous_driving
         const float checkX = currentX_ + (cosf(worldAngleRad) * (clearanceCm / 100.0f));
         const float checkY = currentY_ + (sinf(worldAngleRad) * (clearanceCm / 100.0f));
         return !knowsBlockedPath(checkX, checkY);
+    }
+
+    bool SelfDrivingController::hasUnvisitedClearSide(float worldAngleRad, float clearanceCm) const
+    {
+        const float checkX = currentX_ + (cosf(worldAngleRad) * (clearanceCm / 100.0f));
+        const float checkY = currentY_ + (sinf(worldAngleRad) * (clearanceCm / 100.0f));
+        return !knowsBlockedPath(checkX, checkY) && !isVisitedArea(checkX, checkY);
     }
 
     void SelfDrivingController::update(float dtSeconds,

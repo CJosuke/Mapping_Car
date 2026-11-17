@@ -40,7 +40,7 @@ namespace
     robot_map::MapBuilder mapper;
     autonomous_driving::SelfDrivingController autonomousDriver;
 
-    constexpr float kDefaultAutonomousTargetMeters = 3.0f;
+    constexpr float kDefaultAutonomousTargetMeters = 5.0f;
     constexpr float kAutonomousClearanceCm = 30.0f;
     constexpr uint32_t kAutonomousDriveTimeoutSecondsPerMeter = 30U;
 
@@ -55,10 +55,46 @@ namespace
     bool telemetryStreamEnabled = false;
     bool autonomousDriveRunning = false;
     bool stopCommandActive = false;
+    bool autonomousObstacleScanActive = false;
+    bool autonomousInitialScanDone = false;
+    bool nextLidarSweepClockwise = true;
 
     bool isStopReferenceActive()
     {
-        return stopCommandActive;
+        return stopCommandActive || autonomousObstacleScanActive;
+    }
+
+    void resetLidarToForward()
+    {
+        if (lidar_scan_motor::isRunning())
+        {
+            lidar_scan_motor::stop();
+        }
+        lidar_scan_motor::resetZero();
+    }
+
+    void startObstacleSweep()
+    {
+        const bool clockwise = nextLidarSweepClockwise;
+        nextLidarSweepClockwise = !nextLidarSweepClockwise;
+        autonomousObstacleScanActive = true;
+        stopCommandActive = true;
+        stopCommandStartedMs = millis();
+        movement::stop();
+        lidar_scan_motor::startSweep360(clockwise ? 1 : -1);
+        Serial.print("Obstacle scan started: ");
+        Serial.println(clockwise ? "clockwise" : "counterclockwise");
+    }
+
+    void completeObstacleSweep()
+    {
+        lidar_scan_motor::stop();
+        lidar_scan_motor::resetZero();
+        autonomousObstacleScanActive = false;
+        stopCommandActive = true;
+        stopCommandStartedMs = millis();
+        autonomousInitialScanDone = true;
+        Serial.println("Lidar sweep complete: facing forward for next motion.");
     }
 
     void startAutonomousDrive(float targetDistanceMeters = kDefaultAutonomousTargetMeters)
@@ -67,9 +103,12 @@ namespace
         autonomousDriveStartedMs = millis();
         autonomousDriveTimeoutMs = static_cast<uint32_t>(timeoutSeconds * 1000.0f);
         autonomousDriveRunning = true;
+        autonomousObstacleScanActive = false;
+        autonomousInitialScanDone = false;
         stopCommandActive = false;
         stopCommandStartedMs = 0;
 
+        resetLidarToForward();
         imu.zeroYaw();
         autonomousDriver.begin(0.0f, 0.0f, imu.getYawRad());
         autonomousDriver.setGoal(targetDistanceMeters, kAutonomousClearanceCm, 180.0f, 150.0f, 4000.0f);
@@ -105,9 +144,12 @@ namespace
         }
 
         autonomousDriveRunning = false;
+        autonomousObstacleScanActive = false;
+        autonomousInitialScanDone = false;
         autonomousDriver.reset();
-        stopCommandActive = false;
-        stopCommandStartedMs = 0;
+        stopCommandActive = true;
+        stopCommandStartedMs = millis();
+        resetLidarToForward();
 
         if (mapper.isSessionActive())
         {
@@ -123,6 +165,7 @@ namespace
         {
             Serial.println("Autonomous drive stopped: timeout or manual stop.");
         }
+        Serial.println("Map data sent over Bluetooth.");
 
         if (serialBt.connected())
         {
@@ -271,11 +314,12 @@ namespace
             {
                 stopAutonomousDrive(false);
                 reply.println("Autonomous drive stopped.");
+                reply.println("Map data sent over Bluetooth.");
             }
             else
             {
                 startAutonomousDrive(kDefaultAutonomousTargetMeters);
-                reply.println("Autonomous drive started: default target 3.0 m");
+                reply.println("Autonomous drive started: default target 5.0 m");
             }
             break;
 
@@ -469,24 +513,49 @@ void loop()
         mapper.addLidarSample(lidar.getDistanceCm(), pose, lidarStepCounterLocal, millis(), stopPoint);
     }
 
+    autonomousDriver.updatePose(imu.getX(), imu.getY(), imu.getYawRad());
+
     if (autonomousDriveRunning)
     {
-        autonomousDriver.updatePose(imu.getX(), imu.getY(), imu.getYawRad());
-
-        const float frontDistanceCm = lidar.getDistanceCm();
-        const float leftDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
-        const float rightDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
-
-        autonomousDriver.update(0.05f, frontDistanceCm, leftDistanceCm, rightDistanceCm, millis());
-        movement::moveDifferential(autonomousDriver.leftPower(), autonomousDriver.rightPower());
-
-        if (autonomousDriver.reachedGoal())
+        if (!autonomousInitialScanDone && !autonomousObstacleScanActive)
         {
-            stopAutonomousDrive(true);
+            startObstacleSweep();
         }
-        else if ((millis() - autonomousDriveStartedMs) >= autonomousDriveTimeoutMs)
+
+        if (autonomousObstacleScanActive)
         {
-            stopAutonomousDrive(false);
+            const long sweepSteps = lidar_scan_motor::getRelativeStepCount();
+            if ((sweepSteps >= 4096L) || (sweepSteps <= -4096L))
+            {
+                completeObstacleSweep();
+            }
+        }
+        else if (autonomousInitialScanDone && lidar.getDistanceCm() <= kAutonomousClearanceCm && !lidar_scan_motor::isRunning())
+        {
+            startObstacleSweep();
+        }
+
+        if (autonomousInitialScanDone && !autonomousObstacleScanActive)
+        {
+            const float frontDistanceCm = lidar.getDistanceCm();
+            const float leftDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
+            const float rightDistanceCm = frontDistanceCm > 0.0f ? frontDistanceCm + kAutonomousClearanceCm : (kAutonomousClearanceCm + 10.0f);
+
+            autonomousDriver.update(0.05f, frontDistanceCm, leftDistanceCm, rightDistanceCm, millis());
+            movement::moveDifferential(autonomousDriver.leftPower(), autonomousDriver.rightPower());
+
+            if (autonomousDriver.reachedGoal())
+            {
+                stopAutonomousDrive(true);
+            }
+            else if ((millis() - autonomousDriveStartedMs) >= autonomousDriveTimeoutMs)
+            {
+                stopAutonomousDrive(false);
+            }
+        }
+        else if (autonomousObstacleScanActive)
+        {
+            movement::stop();
         }
     }
 

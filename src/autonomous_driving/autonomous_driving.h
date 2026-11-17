@@ -7,6 +7,7 @@ namespace autonomous_driving
     enum class DriveState : uint8_t
     {
         IDLE,
+        PRE_SCAN,
         DRIVING,
         ROTATING_TO_CLEAR,
         GOAL_REACHED,
@@ -28,11 +29,15 @@ namespace autonomous_driving
         static constexpr float GRID_CELL_SIZE_M = 0.25f;
 
         bool blocked[GRID_SIZE][GRID_SIZE] = {{false}};
+        bool visited[GRID_SIZE][GRID_SIZE] = {{false}};
 
         void clear();
+        void clearVisited();
         bool containsCell(int xIndex, int yIndex) const;
         void setBlockedCell(int xIndex, int yIndex);
         bool isBlockedCell(int xIndex, int yIndex) const;
+        void setVisitedCell(int xIndex, int yIndex);
+        bool isVisitedCell(int xIndex, int yIndex) const;
         int gridIndexFor(float valueMeters) const;
     };
 
@@ -51,7 +56,9 @@ namespace autonomous_driving
         void reset();
         void updatePose(float x, float y, float yawRad);
         void rememberObstacle(float worldX, float worldY);
+        void rememberVisitedPosition(float worldX, float worldY);
         bool knowsBlockedPath(float worldX, float worldY) const;
+        bool isVisitedArea(float worldX, float worldY) const;
 
         void update(float dtSeconds,
                     float frontDistanceCm,
@@ -80,6 +87,7 @@ namespace autonomous_driving
                                      float leftDistanceCm,
                                      float rightDistanceCm) const;
         bool hasKnownClearSide(float worldAngleRad, float clearanceCm) const;
+        bool hasUnvisitedClearSide(float worldAngleRad, float clearanceCm) const;
         void executeDrivingState(float frontDistanceCm,
                                  float leftDistanceCm,
                                  float rightDistanceCm,
