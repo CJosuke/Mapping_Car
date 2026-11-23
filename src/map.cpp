@@ -82,20 +82,38 @@ namespace robot_map
         return true;
     }
 
-    bool MapBuilder::startSession()
+    bool MapBuilder::startSession(bool persistToFlash)
     {
-        if (!persistToStorage_)
-        {
-            return false;
-        }
-
-        if (!storageReady_ && !initializeStorage())
-        {
-            return false;
-        }
-
         if (sessionActive_)
         {
+            return true;
+        }
+
+        // Flash is only used when requested, available, and not nearly full. A full SPIFFS
+        // partition makes writes and file close very slow or fail; in that case the session
+        // runs from RAM only (the last kMaxPoints samples, which is what the dump sends).
+        constexpr size_t kMinFreeFlashBytes = 150000U;
+        ramOnly_ = !persistToFlash || !persistToStorage_;
+        if (!ramOnly_)
+        {
+            if (!storageReady_ && !initializeStorage())
+            {
+                ramOnly_ = true;
+            }
+            else if ((SPIFFS.totalBytes() - SPIFFS.usedBytes()) < kMinFreeFlashBytes)
+            {
+                ramOnly_ = true;
+            }
+        }
+
+        if (ramOnly_)
+        {
+            clear();
+            pendingFlushCount_ = 0;
+            writeBufLen_ = 0;
+            currentSessionPath_[0] = '\0';
+            currentSessionIndex_ = 0;
+            sessionActive_ = true;
             return true;
         }
 
@@ -121,6 +139,7 @@ namespace robot_map
 
         currentSessionIndex_ = nextIndex;
         pendingFlushCount_ = 0;
+        writeBufLen_ = 0;
         sessionActive_ = true;
         return true;
     }
@@ -134,11 +153,13 @@ namespace robot_map
 
         if (sessionFile_)
         {
+            flushWriteBuffer();
             sessionFile_.flush();
             sessionFile_.close();
         }
 
         pendingFlushCount_ = 0;
+        writeBufLen_ = 0;
 
         sessionActive_ = false;
         return true;
@@ -147,6 +168,11 @@ namespace robot_map
     bool MapBuilder::isSessionActive() const
     {
         return sessionActive_;
+    }
+
+    bool MapBuilder::isRamOnly() const
+    {
+        return ramOnly_;
     }
 
     size_t MapBuilder::pointCount() const
@@ -197,7 +223,7 @@ namespace robot_map
 
     bool MapBuilder::persistPoint(const MapPoint &point)
     {
-        if (!persistToStorage_ || !storageReady_ || !sessionActive_ || currentSessionPath_[0] == '\0')
+        if (ramOnly_ || !persistToStorage_ || !storageReady_ || !sessionActive_ || currentSessionPath_[0] == '\0')
         {
             return false;
         }
@@ -213,30 +239,46 @@ namespace robot_map
             return false;
         }
 
-        sessionFile_.print(point.timestampMs);
-        sessionFile_.print(',');
-        sessionFile_.print(point.lidarStep);
-        sessionFile_.print(',');
-        sessionFile_.print(point.distanceCm, 2);
-        sessionFile_.print(',');
-        sessionFile_.print(point.scanAngleRad, 5);
-        sessionFile_.print(',');
-        sessionFile_.print(point.worldX, 4);
-        sessionFile_.print(',');
-        sessionFile_.print(point.worldY, 4);
-        sessionFile_.print(',');
-        sessionFile_.print(point.worldZ, 4);
-        sessionFile_.print(',');
-        sessionFile_.println(point.stopPoint ? 1 : 0);
-
-        ++pendingFlushCount_;
-        if (pendingFlushCount_ >= 16)
+        char line[112];
+        const int lineLen = snprintf(line, sizeof(line), "%lu,%ld,%.2f,%.5f,%.4f,%.4f,%.4f,%d\n",
+                                     static_cast<unsigned long>(point.timestampMs),
+                                     static_cast<long>(point.lidarStep),
+                                     static_cast<double>(point.distanceCm),
+                                     static_cast<double>(point.scanAngleRad),
+                                     static_cast<double>(point.worldX),
+                                     static_cast<double>(point.worldY),
+                                     static_cast<double>(point.worldZ),
+                                     point.stopPoint ? 1 : 0);
+        if (lineLen <= 0)
         {
-            sessionFile_.flush();
-            pendingFlushCount_ = 0;
+            return false;
         }
 
+        const size_t len = static_cast<size_t>(lineLen) < sizeof(line) ? static_cast<size_t>(lineLen) : sizeof(line) - 1;
+        if ((writeBufLen_ + len) > kWriteBufferSize)
+        {
+            flushWriteBuffer();
+        }
+
+        memcpy(writeBuf_ + writeBufLen_, line, len);
+        writeBufLen_ += len;
         return true;
+    }
+
+    // One large write per ~30 rows instead of ~16 small writes per row; the SPIFFS flush happens
+    // only when the session stops, so the main loop (and lidar stepper) is not stalled mid-run.
+    void MapBuilder::flushWriteBuffer()
+    {
+        if (writeBufLen_ == 0)
+        {
+            return;
+        }
+
+        if (sessionFile_)
+        {
+            sessionFile_.write(reinterpret_cast<const uint8_t *>(writeBuf_), writeBufLen_);
+        }
+        writeBufLen_ = 0;
     }
 
     bool MapBuilder::initializeStorage()

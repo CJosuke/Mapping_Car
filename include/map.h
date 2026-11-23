@@ -28,7 +28,7 @@ namespace robot_map
     class MapBuilder
     {
     public:
-        static constexpr size_t kMaxPoints = 512;
+        static constexpr size_t kMaxPoints = 768;
 
         // stepAngleDeg: estimated angular change of lidar sweep motor per step index increment.
         void begin(float stepAngleDeg = 1.8f, bool persistToStorage = true, const char *storagePath = "/map_session");
@@ -36,9 +36,10 @@ namespace robot_map
         // Ingest one fused sample: lidar distance + IMU pose + lidar sweep step index.
         bool addLidarSample(uint16_t lidarDistanceCm, const ImuPose &imuPose, int32_t lidarMotorStep, uint32_t timestampMs = millis(), bool stopPoint = false);
 
-        bool startSession();
+        bool startSession(bool persistToFlash = true);
         bool stopSession();
         bool isSessionActive() const;
+        bool isRamOnly() const;
 
         size_t pointCount() const;
         const MapPoint *points() const;
@@ -51,16 +52,21 @@ namespace robot_map
 
     private:
         bool persistPoint(const MapPoint &point);
+        void flushWriteBuffer();
         bool initializeStorage();
         uint32_t allocateNextSessionIndex();
         bool createSessionFile(uint32_t sessionIndex);
 
         MapPoint points_[kMaxPoints]{};
+        static constexpr size_t kWriteBufferSize = 2048;
+        char writeBuf_[kWriteBufferSize] = {0};
+        size_t writeBufLen_ = 0;
         size_t count_ = 0;
         float stepAngleRad_ = 0.0f;
         bool persistToStorage_ = false;
         bool storageReady_ = false;
         bool sessionActive_ = false;
+        bool ramOnly_ = false;
         static constexpr size_t kStoragePathMaxLen = 80;
         char storagePath_[kStoragePathMaxLen] = "/map_session";
         char currentSessionPath_[kStoragePathMaxLen] = "";
