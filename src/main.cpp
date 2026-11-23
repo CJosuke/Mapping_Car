@@ -1303,6 +1303,29 @@ void loop()
         serialBt.println(bleDisconnectNote);
         bleDisconnectNote = "";
     }
+
+    // Three seconds after a client connects, report the negotiated link parameters once.
+    static uint32_t bleLinkUpSinceMs = 0;
+    static bool bleLinkReported = false;
+    if (serialBt.connected())
+    {
+        if (bleLinkUpSinceMs == 0)
+        {
+            bleLinkUpSinceMs = millis();
+        }
+        if (!bleLinkReported && (millis() - bleLinkUpSinceMs) > 3000U)
+        {
+            bleLinkReported = true;
+            const String summary = serialBt.linkSummary();
+            Serial.println(summary);
+            serialBt.println(summary);
+        }
+    }
+    else
+    {
+        bleLinkUpSinceMs = 0;
+        bleLinkReported = false;
+    }
     serviceInput(Serial, Serial);
     serviceInput(serialBt, serialBt);
 

@@ -28,6 +28,9 @@ public:
     bool takeDisconnectEvent(int &reason, uint32_t &connectedMs);
     static const char *describeDisconnect(int reason);
 
+    // One-line summary of the negotiated connection interval, latency, supervision timeout and MTU.
+    String linkSummary();
+
     int available() override;
     int read() override;
     int peek() override;

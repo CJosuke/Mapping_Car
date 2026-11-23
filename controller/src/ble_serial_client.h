@@ -20,6 +20,7 @@ public:
     bool connect(const char *deviceName, uint32_t scanMs = 5000U);
     bool connected();
     void disconnect();
+    int rssi();
 
     int available() override;
     int read() override;

@@ -1,5 +1,70 @@
 # TODO List
 
+## Priority now
+
+- [ ] Fix Bluetooth connection to laptop
+  - Make BLE discovery and connect flow reliable from the laptop logger and control scripts
+  - Validate reconnect behavior after robot reset and after idle periods
+
+- [ ] Fix Bluetooth disconnect bug with motors
+  - Reproduce and isolate disconnects while motors are powered
+  - Validate mitigation under real motor load and keep drive commands responsive
+
+## Next up: AMOS RM game square (dino-style runner)
+
+Goal: the next square on the AMOS RM home screen is a small game that mimics the Google dino game, played with the joystick. Up is jump, down is duck, the speed and difficulty rise as the game goes on, the current score shows in the top left while playing, and the high score is kept.
+
+- [ ] Settle the open design decisions (suggested defaults in brackets)
+  - How does a game start? The menu you described has Character, Difficulty, Help and Back but no Play row [add a Play row at the top, or press the button on the Character/Difficulty rows]
+  - Which characters and how they are drawn [three simple shape-drawn sprites, for example a dino, a MAPril robot and a cat, each with a running and a ducking pose]
+  - Difficulty levels and what they change [Easy / Normal / Hard: different start speed, speed ramp, and obstacle gap]
+  - Is there one high score or one per difficulty [one per difficulty]
+  - Do scores survive power-off [yes, stored in flash with the Preferences library]
+  - What happens on game over [show GAME OVER with score and high score, button restarts, holding the button returns to the game menu]
+  - Name shown on the square [for example "Dino run"]
+
+- [ ] Add the game square to the home grid
+  - Fill the next slot in the home tile table (slot 1) with its name and a colour different from MAPril control
+  - Add a case for it in the home screen's open-tile handler
+  - Add new screens: game menu, playing, game over, game help
+
+- [ ] Build the game menu (opens when the square is clicked)
+  - Row 1: character selector (left/right cycles through the characters and shows a preview)
+  - Row 2: difficulty selector (left/right cycles Easy / Normal / Hard)
+  - Row 3: Help (opens the help screen)
+  - Row 4: Back (returns to the home grid)
+  - Add the Play action once its placement is decided
+
+- [ ] Build the help screen
+  - For now it only shows the top score and the total number of deaths (the rest stays blank)
+  - Add a Back row that returns to the game menu
+
+- [ ] Build the game engine
+  - Own timing loop of about 30 frames per second, independent of the menu loop (which has a 25 ms delay and would feel laggy)
+  - Input: stick up past a threshold = jump (only when on the ground), stick down = duck while held, using the calibrated joystick centre
+  - Physics: jump arc with gravity, a shorter ducking hitbox
+  - Obstacles: ground obstacles (jump over) and flying obstacles at head height (duck under)
+  - Spawning: random choice and spacing, with a minimum gap that grows with the current speed so every gap is jumpable
+  - Difficulty ramp: speed increases with the score up to a cap, and the obstacle mix gets harder
+  - Collision test using the current hitbox (standing or ducking)
+  - Score: distance travelled, shown in the top left while playing together with the high score
+
+- [ ] Rendering without flicker
+  - A full-screen fill over SPI takes tens of milliseconds, so only redraw what moved (erase and redraw the sprites) or draw the play strip into a small off-screen canvas and push it
+  - Budget the RAM first: the controller currently uses about 38 KB of 320 KB, so a 320 x 100 canvas (about 64 KB) fits
+
+- [ ] Keep the robot link healthy while playing
+  - The game loop must keep servicing the Bluetooth connection and incoming messages
+  - Make sure no motion commands are sent from the game, and that entering the game stops any active drive output
+
+- [ ] Save the records
+  - Store the high score (per difficulty if chosen), total deaths, and the last selected character and difficulty in flash
+  - Update on every game over
+
+- [ ] Validate on hardware
+  - Joystick latency and jump feel, collision fairness (hitboxes), difficulty ramp, no flicker
+  - Scores and deaths survive a power cycle
+
 ## Current feature: joystick motion controller
 
 - [x] Create joystick angle-to-motor power functions for 0-360 degree motion targeting
@@ -121,6 +186,44 @@ Screen is the 320x240 ST7789 in landscape. Settle the open decisions below first
 - [ ] Validate the UI on hardware
   - Intro, calibration, square menu, entering and leaving MAPril control
   - Joystick navigation feels stable with no ghost moves or double presses
+
+## Live map view in the MAPril control square (concept)
+
+Goal: while in Motion or Autonomous mode, the controller screen shows the map MAPril is building in real time.
+
+- [ ] Decide what the view shows
+  - Top-down view with the robot marker and its heading [robot-centred first, fixed-to-the-world later]
+  - Lidar hit points as obstacles, plus the path travelled as a trail
+  - A scale bar, and whether to rotate the map with the robot or keep north up [north up]
+  - Where it appears: a panel beside the controls in Motion and the Autonomous running screen, with a button to toggle it full screen
+
+- [ ] Check the lidar is actually sweeping
+  - A map needs lidar points while driving, but the lidar currently sweeps only on a manual start or when an obstacle is met, and a sweep stops after one turn
+  - Decide how the lidar behaves in Motion mode (for example a continuous sweep while the map view is open)
+
+- [ ] Add a live map stream from the robot to the controller
+  - Define a compact message format for new points: pose and heading plus distance and angle, or binary to save bandwidth
+  - Send batches at a limited rate (for example 5 to 10 times a second) over BLE and start and stop the stream with commands such as "@map,on" and "@map,off"
+  - Only stream while the map view is open so Motion control and the link are not slowed
+  - Check the robot's transmit queue and the BLE throughput so the stream cannot starve drive commands
+
+- [ ] Decide how points are placed
+  - The robot's position estimate drifts badly (double integration of the IMU), but its heading from the gyro is good
+  - First version: a robot-centred scan view that only needs heading, then a world-fixed map once the position estimate is better
+
+- [ ] Draw the map on the controller
+  - Keep an occupancy grid on a small canvas (for example 100 x 100 cells at 5 cm per cell, or coarser) and convert incoming points to cells
+  - Redraw only changed cells and the robot marker to avoid flicker over SPI
+  - Budget the controller's RAM for the grid
+
+- [ ] Integrate into the screens
+  - Add the map panel to the Motion screen and the Autonomous running screen, keeping the Stop control visible
+  - Clear the map when a new session starts
+  - Keep the existing map dump to the laptop logger working
+
+- [ ] Validate on hardware
+  - The shape of a known room or corridor looks right, and the view keeps up while driving
+  - Drive commands stay responsive with the stream running
 
 ## Controller to robot link
 

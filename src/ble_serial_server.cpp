@@ -6,8 +6,9 @@ void BleSerialServer::ServerCallbacks::onConnect(NimBLEServer *server, NimBLECon
     owner_.mtu_ = connInfo.getMTU();
     owner_.connectedAtMs_ = millis();
     owner_.clientConnected_ = true;
-    // Ask for a short connection interval; the central may still override it.
-    server->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 400);
+    // Ask for a short interval and a long supervision timeout (6 s, the most Apple central devices
+    // accept) so a burst of motor noise does not drop the link.
+    server->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 600);
 }
 
 void BleSerialServer::ServerCallbacks::onDisconnect(NimBLEServer *server, NimBLEConnInfo &connInfo, int reason)
@@ -46,6 +47,7 @@ void BleSerialServer::TxCallbacks::onSubscribe(NimBLECharacteristic *characteris
 bool BleSerialServer::begin(const char *deviceName)
 {
     NimBLEDevice::init(deviceName);
+    NimBLEDevice::setPower(9);
     NimBLEDevice::setMTU(247);
 
     server_ = NimBLEDevice::createServer();
@@ -172,6 +174,19 @@ void BleSerialServer::service()
         }
         txTail_ = static_cast<uint16_t>((txTail_ + count) % kTxSize);
     }
+}
+
+String BleSerialServer::linkSummary()
+{
+    if (server_ == nullptr || !clientConnected_)
+    {
+        return String("[BLE] no client connected");
+    }
+
+    const NimBLEConnInfo info = server_->getPeerInfoByHandle(connHandle_);
+    return String("[BLE] link: interval ") + String(info.getConnInterval() * 1.25f, 1) + " ms, latency " + info.getConnLatency() +
+           ", supervision timeout " + (static_cast<uint32_t>(info.getConnTimeout()) * 10U) + " ms, MTU " + info.getMTU() +
+           ", TX power " + NimBLEDevice::getPower() + " dBm";
 }
 
 int BleSerialServer::available()

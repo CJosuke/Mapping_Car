@@ -2,7 +2,14 @@
 
 bool BleSerialClient::begin(const char *localName)
 {
-    return NimBLEDevice::init(localName);
+    const bool ok = NimBLEDevice::init(localName);
+    NimBLEDevice::setPower(9);
+    return ok;
+}
+
+int BleSerialClient::rssi()
+{
+    return connected() ? client_->getRssi() : 0;
 }
 
 void BleSerialClient::releaseClient()
@@ -53,6 +60,8 @@ bool BleSerialClient::connect(const char *deviceName, uint32_t scanMs)
 
     client_ = NimBLEDevice::createClient();
     client_->setConnectTimeout(5000);
+    // 15-30 ms interval, no slave latency, 6 s supervision timeout (the library default is about 2.5 s).
+    client_->setConnectionParams(12, 24, 0, 600);
     client_->setClientCallbacks(&clientCallbacks_, false);
 
     if (!client_->connect(target))

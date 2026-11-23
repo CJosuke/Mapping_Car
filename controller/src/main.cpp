@@ -1,6 +1,11 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include "ble_serial_client.h"
+#include "dino_game.h"
+#include "mapril_control_app.h"
+#include "settings_app.h"
+#include "ui_text.h"
+#include "color_utils.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 
@@ -57,6 +62,23 @@ namespace
     bool timeoutOverlayDrawn = false;
     unsigned long timeoutOverlayUntilMs = 0;
     Adafruit_ST7789 display(TFT_CS, TFT_DC, TFT_RST);
+    DinoGame dino;
+    MaprilControlApp maprilApp;
+    SettingsApp settingsApp;
+    AppLanguage currentLanguage = AppLanguage::English;
+    uint8_t uiSaturationPercent = 100;
+
+    uint16_t uiColor(uint16_t color)
+    {
+        return saturate565(color, uiSaturationPercent);
+    }
+
+    void applyDisplayBrightness(uint8_t percent)
+    {
+        const uint8_t p = static_cast<uint8_t>(constrain(percent, 0, 100));
+        const int duty = static_cast<int>((static_cast<uint16_t>(p) * 255U) / 100U);
+        analogWrite(TFT_BL, duty);
+    }
 
     const char *robotConnectionStatusText()
     {
@@ -102,8 +124,12 @@ namespace
     {
         Home,
         MaprilControl,
+        Settings,
         AutonomousSetup,
-        AutonomousRunning
+        AutonomousRunning,
+        GameMenu,
+        GameHelp,
+        GamePlaying
     };
     Screen currentScreen = Screen::Home;
 
@@ -120,6 +146,12 @@ namespace
     uint32_t autoRunStartedMs = 0;
     uint32_t autoLastRedrawMs = 0;
 
+    // Dino run game menu state (the last character and difficulty are restored from flash at boot).
+    constexpr uint8_t GAME_MENU_ROWS = 5; // Play, Character, Difficulty, Help, Back
+    uint8_t gameCharacter = 0;
+    uint8_t gameDifficulty = 1;
+    uint8_t gameMenuRow = 0;
+
     // Home grid: 3 columns x 2 rows. Add a feature by filling the next slot and handling it in
     // openHomeTile(). Empty slots are drawn as dim outlines and are skipped when navigating.
     constexpr uint8_t HOME_COLUMNS = 3;
@@ -128,7 +160,7 @@ namespace
     constexpr int16_t TILE_SIZE = 96;
     constexpr int16_t TILE_GAP = 8;
     constexpr int16_t GRID_X = 8;
-    constexpr int16_t GRID_Y = 36;
+    constexpr int16_t GRID_Y = 20;
     constexpr uint16_t TILE_OUTLINE_COLOR = 0x4208; // dark grey
 
     struct HomeTile
@@ -141,8 +173,8 @@ namespace
 
     const HomeTile homeTiles[HOME_TILES] = {
         {"MAPril", "control", ST77XX_CYAN, true},
-        {"", "", 0, false},
-        {"", "", 0, false},
+        {"Dino", "run", ST77XX_GREEN, true},
+        {"Settings", "", ST77XX_BLUE, true},
         {"", "", 0, false},
         {"", "", 0, false},
         {"", "", 0, false}};
@@ -237,7 +269,7 @@ namespace
         int16_t x1, y1;
         uint16_t w, h;
         display.setTextSize(size);
-        display.setTextColor(color);
+        display.setTextColor(uiColor(color));
         display.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
         display.setCursor((display.width() - w) / 2 - x1, cy - h / 2 - y1);
         display.print(text);
@@ -245,9 +277,9 @@ namespace
 
     void drawRow(int16_t y, int16_t height, uint8_t size, const String &text, bool selected)
     {
-        display.fillRect(0, y, display.width(), height, selected ? ST77XX_CYAN : ST77XX_BLACK);
+        display.fillRect(0, y, display.width(), height, selected ? uiColor(ST77XX_CYAN) : ST77XX_BLACK);
         display.setTextSize(size);
-        display.setTextColor(selected ? ST77XX_BLACK : ST77XX_WHITE);
+        display.setTextColor(selected ? ST77XX_BLACK : uiColor(ST77XX_WHITE));
         display.setCursor(12, y + (height - (8 * size)) / 2);
         display.print(text);
     }
@@ -276,24 +308,74 @@ namespace
     void drawHeader(const char *title)
     {
         display.setTextSize(2);
-        display.setTextColor(ST77XX_CYAN);
+        display.setTextColor(uiColor(ST77XX_CYAN));
         display.setCursor(8, 8);
         display.print(title);
 
         const char *statusText = robotConnectionStatusText();
-        const uint16_t statusColor = controllerBt.connected() ? ST77XX_GREEN : (bluetoothPending ? ST77XX_YELLOW : ST77XX_RED);
+        const uint16_t statusColor = controllerBt.connected() ? uiColor(ST77XX_GREEN) : (bluetoothPending ? uiColor(ST77XX_YELLOW) : uiColor(ST77XX_RED));
         display.setTextColor(statusColor);
         display.setCursor(display.width() - 12 * 8, 8);
         display.print("R: ");
         display.print(statusText);
 
-        display.drawFastHLine(0, 30, display.width(), ST77XX_WHITE);
+        display.drawFastHLine(0, 30, display.width(), uiColor(ST77XX_WHITE));
+    }
+
+    void drawMaprilRobotIcon(int16_t x, int16_t y)
+    {
+        const int16_t bodyX = x - 30;
+        const int16_t bodyY = y - 2;
+        display.fillRect(bodyX + 1, bodyY + 4, 10, 18, ST77XX_BLACK);
+        display.fillRect(bodyX + 49, bodyY + 4, 10, 18, ST77XX_BLACK);
+        display.fillRect(bodyX, bodyY, 60, 20, uiColor(ST77XX_WHITE));
+        display.fillRect(bodyX + 3, bodyY + 5, 12, 18, ST77XX_BLACK);
+        display.fillRect(bodyX + 45, bodyY + 5, 12, 18, ST77XX_BLACK);
+        display.drawRect(bodyX, bodyY, 60, 20, ST77XX_BLACK);
+        display.fillRect(x - 15, y - 17, 30, 15, uiColor(ST77XX_WHITE));
+        display.drawRect(x - 15, y - 17, 30, 15, ST77XX_BLACK);
+        display.fillCircle(x - 4, y - 10, 3, ST77XX_BLACK);
+        display.fillCircle(x + 4, y - 10, 3, ST77XX_BLACK);
+    }
+
+    void drawHomeDinoIcon(int16_t x, int16_t y)
+    {
+        const uint16_t scale = 13;
+        const auto block = [&](int16_t px, int16_t py, int16_t w, int16_t h)
+        {
+            display.fillRect(x + ((px * scale) / 10), y + ((py * scale) / 10),
+                             max<int16_t>(1, (w * scale) / 10), max<int16_t>(1, (h * scale) / 10), uiColor(ST77XX_GREEN));
+        };
+        block(4, 10, 14, 14);
+        block(10, 0, 14, 12);
+        block(0, 16, 6, 5);
+        block(6, 24, 4, 8);
+        block(13, 28, 4, 4);
+        display.fillRect(x + ((19 * scale) / 10), y + ((3 * scale) / 10), 4, 4, ST77XX_BLACK);
+    }
+
+    void drawSettingsIcon(int16_t cx, int16_t cy)
+    {
+        const uint16_t gear = uiColor(ST77XX_WHITE);
+        display.fillCircle(cx, cy, 15, gear);
+        const int16_t toothW = 8;
+        const int16_t toothH = 6;
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = (static_cast<float>(i) * PI) / 4.0f;
+            const int16_t tx = static_cast<int16_t>(cx + cosf(a) * 19.0f);
+            const int16_t ty = static_cast<int16_t>(cy + sinf(a) * 19.0f);
+            display.fillRect(tx - (toothW / 2), ty - (toothH / 2), toothW, toothH, gear);
+        }
+        display.fillCircle(cx, cy, 7, ST77XX_BLACK);
+        display.drawCircle(cx, cy, 16, gear);
     }
 
     void renderHomeScreen()
     {
+        constexpr uint16_t APP_DARK = 0x18C3;
+        constexpr uint16_t APP_LIGHT = 0x39E7;
         display.fillScreen(ST77XX_BLACK);
-        drawHeader("AMOS RM");
 
         for (uint8_t index = 0; index < HOME_TILES; ++index)
         {
@@ -303,21 +385,32 @@ namespace
 
             if (tile.active)
             {
-                display.fillRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, tile.color);
-                drawCenteredIn(x, TILE_SIZE, y + 36, tile.line1, 2, ST77XX_BLACK);
-                drawCenteredIn(x, TILE_SIZE, y + 62, tile.line2, 2, ST77XX_BLACK);
+                const bool selected = (index == homeSelected);
+                display.fillRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, uiColor(selected ? APP_LIGHT : APP_DARK));
+                if (index == 0)
+                {
+                    drawMaprilRobotIcon(x + (TILE_SIZE / 2), y + (TILE_SIZE / 2));
+                }
+                else if (index == 1)
+                {
+                    drawHomeDinoIcon(x + 32, y + 27);
+                }
+                else if (index == 2)
+                {
+                    drawSettingsIcon(x + (TILE_SIZE / 2), y + (TILE_SIZE / 2));
+                }
 
-                if (index == homeSelected)
+                if (selected)
                 {
                     for (int16_t inset = 1; inset <= 3; ++inset)
                     {
-                        display.drawRoundRect(x - inset, y - inset, TILE_SIZE + (2 * inset), TILE_SIZE + (2 * inset), 8 + inset, ST77XX_WHITE);
+                        display.drawRoundRect(x - inset, y - inset, TILE_SIZE + (2 * inset), TILE_SIZE + (2 * inset), 8 + inset, uiColor(ST77XX_WHITE));
                     }
                 }
             }
             else
             {
-                display.drawRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, TILE_OUTLINE_COLOR);
+                display.drawRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, uiColor(TILE_OUTLINE_COLOR));
             }
         }
     }
@@ -325,14 +418,15 @@ namespace
     void renderAutonomousSetup()
     {
         display.fillScreen(ST77XX_BLACK);
-        drawHeader("Autonomous");
+        drawHeader(tr(TextKey::Autonomous, currentLanguage));
 
         const bool distanceSelected = (autoSetupRow == 0);
         display.fillRect(0, 38, display.width(), 82, distanceSelected ? ST77XX_CYAN : ST77XX_BLACK);
         display.setTextSize(2);
         display.setTextColor(distanceSelected ? ST77XX_BLACK : ST77XX_WHITE);
         display.setCursor(12, 44);
-        display.print("Distance (1-10 m)");
+        display.print(tr(TextKey::Distance, currentLanguage));
+        display.print(" (1-10 m)");
         display.setTextSize(5);
         display.setCursor(12, 70);
         display.print(autoDistanceMeters);
@@ -344,8 +438,8 @@ namespace
             display.print("< >");
         }
 
-        drawRow(128, 40, 3, "Start session", autoSetupRow == 1);
-        drawRow(172, 40, 3, "Exit", autoSetupRow == 2);
+        drawRow(128, 40, 3, tr(TextKey::StartSession, currentLanguage), autoSetupRow == 1);
+        drawRow(172, 40, 3, tr(TextKey::Exit, currentLanguage), autoSetupRow == 2);
 
         if (autoNotice.length() > 0)
         {
@@ -379,17 +473,70 @@ namespace
     void renderAutonomousRunning()
     {
         display.fillScreen(ST77XX_BLACK);
-        drawHeader("Autonomous");
+        drawHeader(tr(TextKey::Autonomous, currentLanguage));
 
         display.setTextSize(3);
         display.setTextColor(ST77XX_YELLOW);
         display.setCursor(12, 44);
-        display.print("Target: ");
+        display.print(tr(TextKey::Target, currentLanguage));
+        display.print(": ");
         display.print(autoDistanceMeters);
         display.print(" m");
 
         renderAutonomousRunningStatus();
-        drawRow(176, 48, 3, autoStopping ? "Stopping..." : "Stop", true);
+        drawRow(176, 48, 3, autoStopping ? tr(TextKey::Stopping, currentLanguage) : tr(TextKey::Stop, currentLanguage), true);
+    }
+
+    void renderGameMenu()
+    {
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader(tr(TextKey::DinoRun, currentLanguage));
+
+        const String labels[GAME_MENU_ROWS] = {
+            String(tr(TextKey::Play, currentLanguage)),
+            String(tr(TextKey::Character, currentLanguage)) + ": " + DinoGame::characterName(gameCharacter, currentLanguage),
+            String(tr(TextKey::Difficulty, currentLanguage)) + ": " + DinoGame::difficultyName(gameDifficulty, currentLanguage),
+            String(tr(TextKey::Help, currentLanguage)),
+            String(tr(TextKey::Back, currentLanguage))};
+
+        for (uint8_t row = 0; row < GAME_MENU_ROWS; ++row)
+        {
+            drawRow(38 + (row * 36), 32, 3, labels[row], row == gameMenuRow);
+        }
+
+        // Preview of the chosen character on the character row.
+        dino.drawCharacterPreview(284, 38 + 36, gameCharacter);
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_YELLOW);
+        display.setCursor(8, 218);
+        display.print(tr(TextKey::LeftRightChanges, currentLanguage));
+    }
+
+    void renderGameHelp()
+    {
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader(tr(TextKey::DinoHelp, currentLanguage));
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_YELLOW);
+        display.setCursor(12, 44);
+        display.print(tr(TextKey::TopScore, currentLanguage));
+        display.setTextSize(4);
+        display.setTextColor(ST77XX_WHITE);
+        display.setCursor(12, 62);
+        display.print(dino.bestScore());
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_YELLOW);
+        display.setCursor(12, 108);
+        display.print(tr(TextKey::TotalDeaths, currentLanguage));
+        display.setTextSize(4);
+        display.setTextColor(ST77XX_WHITE);
+        display.setCursor(12, 126);
+        display.print(dino.totalDeaths());
+
+        drawRow(180, 40, 3, tr(TextKey::Back, currentLanguage), true);
     }
 
     void renderDisplayMenu()
@@ -415,6 +562,18 @@ namespace
             return;
         }
 
+        if (currentScreen == Screen::MaprilControl)
+        {
+            maprilApp.render();
+            return;
+        }
+
+        if (currentScreen == Screen::Settings)
+        {
+            settingsApp.render();
+            return;
+        }
+
         if (currentScreen == Screen::AutonomousSetup)
         {
             renderAutonomousSetup();
@@ -425,6 +584,23 @@ namespace
         {
             renderAutonomousRunning();
             return;
+        }
+
+        if (currentScreen == Screen::GameMenu)
+        {
+            renderGameMenu();
+            return;
+        }
+
+        if (currentScreen == Screen::GameHelp)
+        {
+            renderGameHelp();
+            return;
+        }
+
+        if (currentScreen == Screen::GamePlaying)
+        {
+            return; // the game draws itself
         }
 
         display.fillScreen(ST77XX_BLACK);
@@ -714,12 +890,7 @@ namespace
 
             if (line.indexOf("[LIDAR] sweep complete") >= 0)
             {
-                if (menuState.lidarStepperEnabled)
-                {
-                    menuState.lidarStepperEnabled = false;
-                    menuState.menuNeedsRefresh = true;
-                    logStateChange("Lidar sweep finished.");
-                }
+                maprilApp.onIncomingLine(line);
             }
             else if (line.startsWith("[AUTO"))
             {
@@ -744,9 +915,9 @@ namespace
                     finishAutonomous("Robot was not running");
                 }
             }
-            else if (menuState.liveTelemetryEnabled && line.startsWith("IMU"))
+            else if (line.startsWith("IMU"))
             {
-                liveTelemetryText = line;
+                maprilApp.onIncomingLine(line);
             }
             line = "";
         }
@@ -1185,6 +1356,102 @@ namespace
         menuState.lastSwitchState = switchPressed;
     }
 
+    void openGameMenu()
+    {
+        gameMenuRow = 0;
+        currentScreen = Screen::GameMenu;
+        menuState.menuNeedsRefresh = true;
+        logStateChange("Dino run opened.");
+    }
+
+    void startGame()
+    {
+        // The button that selected Play is still down, so tell the game to wait for its release.
+        dino.start(gameCharacter, gameDifficulty, true);
+        currentScreen = Screen::GamePlaying;
+        menuState.menuNeedsRefresh = false;
+        logStateChange(String("Dino run started: ") + DinoGame::characterName(gameCharacter) + ", " + DinoGame::difficultyName(gameDifficulty));
+    }
+
+    void updateGameMenuFromJoystick()
+    {
+        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(yDelta) > JOYSTICK_DEADZONE && abs(yDelta) >= abs(xDelta))
+        {
+            // raw Y below centre = stick pushed up
+            const int nextRow = static_cast<int>(gameMenuRow) + ((yDelta < 0) ? -1 : 1);
+            gameMenuRow = static_cast<uint8_t>(constrain(nextRow, 0, static_cast<int>(GAME_MENU_ROWS) - 1));
+            menuState.menuNeedsRefresh = true;
+            delay(200);
+        }
+        else if (abs(xDelta) > JOYSTICK_DEADZONE && (gameMenuRow == 1 || gameMenuRow == 2))
+        {
+            const int direction = (xDelta > 0) ? 1 : -1;
+            if (gameMenuRow == 1)
+            {
+                gameCharacter = static_cast<uint8_t>((gameCharacter + DinoGame::kCharacters + direction) % DinoGame::kCharacters);
+            }
+            else
+            {
+                gameDifficulty = static_cast<uint8_t>((gameDifficulty + DinoGame::kDifficulties + direction) % DinoGame::kDifficulties);
+            }
+            menuState.menuNeedsRefresh = true;
+            delay(200);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            if (gameMenuRow == 0)
+            {
+                startGame();
+            }
+            else if (gameMenuRow == 3)
+            {
+                currentScreen = Screen::GameHelp;
+                menuState.menuNeedsRefresh = true;
+            }
+            else if (gameMenuRow == 4)
+            {
+                currentScreen = Screen::Home;
+                menuState.menuNeedsRefresh = true;
+                logStateChange("Back to the AMOS RM home menu.");
+            }
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
+    void updateGameHelpFromJoystick()
+    {
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            currentScreen = Screen::GameMenu;
+            menuState.menuNeedsRefresh = true;
+        }
+        menuState.lastSwitchState = switchPressed;
+    }
+
+    void updateGamePlayingFromJoystick()
+    {
+        // Stick up (raw value below centre) is positive.
+        const float stickUp = -normalizeAxis(analogRead(JOYSTICK_Y_PIN), joystickCenterY);
+        const bool buttonDown = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        const bool exitRequested = dino.update(stickUp, buttonDown, millis());
+        menuState.lastSwitchState = buttonDown;
+
+        if (exitRequested)
+        {
+            currentScreen = Screen::GameMenu;
+            menuState.menuNeedsRefresh = true;
+            logStateChange("Left the game.");
+        }
+    }
+
     void updateMenuFromJoystick()
     {
         const int yValue = analogRead(JOYSTICK_Y_PIN);
@@ -1301,8 +1568,18 @@ namespace
         if (index == 0)
         {
             currentScreen = Screen::MaprilControl;
-            returnToMainMenu();
+            maprilApp.markRefresh();
             logStateChange("MAPril control opened.");
+        }
+        else if (index == 1)
+        {
+            openGameMenu();
+        }
+        else if (index == 2)
+        {
+            currentScreen = Screen::Settings;
+            settingsApp.markRefresh();
+            logStateChange("Settings opened.");
         }
     }
 
@@ -1353,11 +1630,30 @@ void setup()
     delay(300);
 
     pinMode(TFT_BL, OUTPUT);
-    digitalWrite(TFT_BL, HIGH);
+    applyDisplayBrightness(100);
 
     display.init(PANEL_WIDTH, PANEL_HEIGHT);
     display.setRotation(1); // landscape: 320 x 240
     Serial.println("[CTRL] ST7789 display ready.");
+
+    dino.begin(display);
+    dino.setLanguage(currentLanguage);
+    gameCharacter = dino.savedCharacter();
+    gameDifficulty = dino.savedDifficulty();
+
+    MaprilControlApp::Callbacks callbacks;
+    callbacks.log = logStateChange;
+    callbacks.requestConnect = startBluetoothConnectionAttempt;
+    callbacks.sendDrive = sendDriveCommand;
+    maprilApp.begin(display, controllerBt, callbacks);
+    maprilApp.setLanguage(currentLanguage);
+    maprilApp.setJoystickCenters(joystickCenterX, joystickCenterY);
+
+    settingsApp.begin(display);
+    settingsApp.setLanguage(currentLanguage);
+    uiSaturationPercent = settingsApp.saturation();
+    maprilApp.setSaturation(uiSaturationPercent);
+    applyDisplayBrightness(settingsApp.brightness());
 
     display.fillScreen(ST77XX_BLACK);
     drawCentered("AMOS", 6, ST77XX_CYAN, display.height() / 2 - 38);
@@ -1381,6 +1677,14 @@ void loop()
     digitalWrite(STATUS_LED, HIGH);
     ensureBluetoothConnection();
     drainRobotMessages();
+
+    // While driving, log the signal strength once a second to see if the link weakens as the motors run.
+    static uint32_t lastRssiLogMs = 0;
+    if (controllerBt.connected() && maprilApp.motionMode() && (millis() - lastRssiLogMs) >= 1000U)
+    {
+        lastRssiLogMs = millis();
+        logDebug(String("link RSSI ") + controllerBt.rssi() + " dBm");
+    }
 
     int linkReason = 0;
     uint32_t linkUpMs = 0;
@@ -1407,17 +1711,71 @@ void loop()
         }
     }
 
-    if (menuState.motionMode && !controllerBt.connected())
-    {
-        menuState.motionMode = false;
-        motionOutputValid = false;
-        menuState.menuNeedsRefresh = true;
-        logStateChange("Motion disabled: robot disc");
-    }
+    maprilApp.setRobotConnected(controllerBt.connected(), robotConnectionStatusText());
+    maprilApp.setJoystickCenters(joystickCenterX, joystickCenterY);
 
     if (currentScreen == Screen::Home)
     {
         updateHomeFromJoystick();
+    }
+    else if (currentScreen == Screen::MaprilControl)
+    {
+        const int xRaw = analogRead(JOYSTICK_X_PIN);
+        const int yRaw = analogRead(JOYSTICK_Y_PIN);
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+        const MaprilAction action = maprilApp.updateFromJoystick(xRaw, yRaw, switchPressed, JOYSTICK_DEADZONE);
+        if (action == MaprilAction::OpenAutonomous)
+        {
+            openAutonomousSetup();
+        }
+        else if (action == MaprilAction::BackHome)
+        {
+            currentScreen = Screen::Home;
+            menuState.menuNeedsRefresh = true;
+            logStateChange("Back to the AMOS RM home menu.");
+        }
+    }
+    else if (currentScreen == Screen::Settings)
+    {
+        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        const uint8_t beforeBrightness = settingsApp.brightness();
+        const uint8_t beforeSaturation = settingsApp.saturation();
+        const AppLanguage before = currentLanguage;
+        const SettingsAction action = settingsApp.update(xDelta, yDelta, switchPressed, JOYSTICK_DEADZONE);
+
+        if (settingsApp.brightness() != beforeBrightness)
+        {
+            applyDisplayBrightness(settingsApp.brightness());
+        }
+
+        if (settingsApp.saturation() != beforeSaturation)
+        {
+            uiSaturationPercent = settingsApp.saturation();
+            maprilApp.setSaturation(uiSaturationPercent);
+            menuState.menuNeedsRefresh = true;
+            maprilApp.markRefresh();
+            settingsApp.markRefresh();
+        }
+
+        currentLanguage = settingsApp.language();
+        if (currentLanguage != before)
+        {
+            dino.setLanguage(currentLanguage);
+            maprilApp.setLanguage(currentLanguage);
+            settingsApp.setLanguage(currentLanguage);
+            menuState.menuNeedsRefresh = true;
+            maprilApp.markRefresh();
+            settingsApp.markRefresh();
+        }
+
+        if (action == SettingsAction::Back)
+        {
+            currentScreen = Screen::Home;
+            menuState.menuNeedsRefresh = true;
+        }
     }
     else if (currentScreen == Screen::AutonomousSetup)
     {
@@ -1427,25 +1785,34 @@ void loop()
     {
         updateAutonomousRunningFromJoystick();
     }
-    else if (menuState.motionMode && menuState.selectedIndex == MENU_MOTION)
+    else if (currentScreen == Screen::GameMenu)
     {
-        updateMotionModeFromJoystick();
+        updateGameMenuFromJoystick();
     }
-    else
+    else if (currentScreen == Screen::GameHelp)
     {
-        updateMenuFromJoystick();
+        updateGameHelpFromJoystick();
     }
-
-    if (menuState.menuNeedsRefresh)
+    else if (currentScreen == Screen::GamePlaying)
+    {
+        updateGamePlayingFromJoystick();
+    }
+    const bool appRefresh = (currentScreen == Screen::MaprilControl && maprilApp.needsRefresh()) ||
+                            (currentScreen == Screen::Settings && settingsApp.needsRefresh());
+    if (menuState.menuNeedsRefresh || appRefresh)
     {
         if (currentScreen == Screen::MaprilControl)
         {
-            printMenu();
+            maprilApp.clearRefresh();
+        }
+        if (currentScreen == Screen::Settings)
+        {
+            settingsApp.clearRefresh();
         }
         renderDisplayMenu();
         menuState.menuNeedsRefresh = false;
     }
 
     digitalWrite(STATUS_LED, LOW);
-    delay(25);
+    delay(currentScreen == Screen::GamePlaying ? 4 : 25);
 }
