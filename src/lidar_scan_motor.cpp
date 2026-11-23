@@ -109,7 +109,7 @@ namespace lidar_scan_motor
         lastStepMs = millis();
     }
 
-    void startSweep360()
+    void startSweep360(int8_t direction)
     {
         if (!initialized)
         {
@@ -122,9 +122,9 @@ namespace lidar_scan_motor
         zeroStepCount = 0;
         resetZero();
         sweepMode = true;
-        sweepDirection = 1;
+        sweepDirection = (direction >= 0) ? 1 : -1;
         sweepTargetSteps = SWEEP_STEPS_PER_360;
-        currentDirection = 1;
+        currentDirection = sweepDirection;
         running = true;
         writeStep(stepIndex);
         lastStepMs = millis();
@@ -152,16 +152,18 @@ namespace lidar_scan_motor
                 stepIndex = (stepIndex + 1U) % 8U;
                 if (getRelativeStepCount() >= sweepTargetSteps)
                 {
-                    sweepDirection = -1;
+                    stop();
+                    return;
                 }
             }
             else
             {
                 --absoluteStepCount;
                 stepIndex = (stepIndex + 7U) % 8U;
-                if (getRelativeStepCount() <= 0)
+                if (getRelativeStepCount() <= -sweepTargetSteps)
                 {
-                    sweepDirection = 1;
+                    stop();
+                    return;
                 }
             }
 

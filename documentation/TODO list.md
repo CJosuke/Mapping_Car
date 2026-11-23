@@ -39,6 +39,23 @@
   - Verify wall and obstacle behavior during motion tests
   - Confirm OLED and joystick input feel stable during operation
 
+## Autonomous driving roadmap
+
+- [ ] Implement autonomous driving
+  - Add a driving mode that follows a high-level route or waypoint objective without direct joystick input
+  - Validate low-level motor control and heading correction during autonomous motion
+  - Confirm stop, turn, and obstacle avoidance behaviors in real hardware tests
+
+- [ ] Implement autonomous mapping
+  - Add a mapping mode that drives the robot while collecting lidar and IMU data automatically
+  - Generate map updates in real time from the robot pose and sensor readings
+  - Confirm obstacle and trajectory data are stable enough for repeatable mapping runs
+
+- [ ] Implement combined autonomous driving + autonomous mapping
+  - Connect autonomous navigation and mapping into a single mode
+  - Let the robot move strategically while continuously updating the environment map
+  - Validate the combined behavior on hardware and compare the resulting map quality to manual runs
+
 ## Current hardware test tasks
 
 - [ ] Test movement via hardware

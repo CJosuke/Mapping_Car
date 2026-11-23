@@ -60,6 +60,9 @@ RobotCommand parseCommand(char input)
     case 'R':
     case 'r':
         return RobotCommand::MAP_TOGGLE;
+    case 'G':
+    case 'g':
+        return RobotCommand::START_SELF_DRIVE;
     case 'P':
     case 'p':
         return RobotCommand::MAP_DUMP;
@@ -108,6 +111,8 @@ const char *commandName(RobotCommand command)
         return "SOUND_SAD";
     case RobotCommand::MAP_TOGGLE:
         return "MAP_TOGGLE";
+    case RobotCommand::START_SELF_DRIVE:
+        return "START_SELF_DRIVE";
     case RobotCommand::MAP_DUMP:
         return "MAP_DUMP";
     case RobotCommand::HELP:
@@ -138,6 +143,7 @@ void printCommandHelp(Stream &out)
     out.println("  J/M/T/C            : quick sounds (happy1, angry1, thinking, curious1)");
     out.println("  B/Y/Q              : quick sounds (sleepy, high, sad)");
     out.println("  R                  : start/stop mapping session");
+    out.println("  G                  : start/stop 5m autonomous drive (dumps map on stop)");
     out.println("  P                  : send map data over Bluetooth");
     out.println("  H or ?             : help");
     out.println("  Bluetooth text     : !happy1, !sound angry2, !sleepy, !high");
@@ -147,28 +153,51 @@ void printCommandHelp(Stream &out)
 void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
 {
     btOut.println("MAP_BEGIN");
-    btOut.println("index,timestamp_ms,lidar_step,distance_cm,scan_angle_rad,world_x,world_y,world_z");
+    btOut.println("index,timestamp_ms,lidar_step,distance_cm,scan_angle_rad,world_x,world_y,world_z,stop_point");
 
     const robot_map::MapPoint *pts = map.points();
     const size_t count = map.pointCount();
 
+    // Rows are packed into ~320 byte chunks (one Bluetooth SPP packet is 330 bytes) so the stack
+    // allocates one packet per ~5 rows instead of one per row, and each chunk is followed by a
+    // pause that lets the Bluetooth task drain. The pause doubles when the heap is low.
+    char chunk[320];
+    size_t chunkLen = 0;
+
     for (size_t i = 0; i < count; ++i)
     {
-        btOut.print(i);
-        btOut.print(',');
-        btOut.print(pts[i].timestampMs);
-        btOut.print(',');
-        btOut.print(pts[i].lidarStep);
-        btOut.print(',');
-        btOut.print(pts[i].distanceCm, 2);
-        btOut.print(',');
-        btOut.print(pts[i].scanAngleRad, 5);
-        btOut.print(',');
-        btOut.print(pts[i].worldX, 4);
-        btOut.print(',');
-        btOut.print(pts[i].worldY, 4);
-        btOut.print(',');
-        btOut.println(pts[i].worldZ, 4);
+        char row[112];
+        const int rowLen = snprintf(row, sizeof(row), "%u,%lu,%ld,%.2f,%.5f,%.4f,%.4f,%.4f,%d\n",
+                                    static_cast<unsigned>(i),
+                                    static_cast<unsigned long>(pts[i].timestampMs),
+                                    static_cast<long>(pts[i].lidarStep),
+                                    static_cast<double>(pts[i].distanceCm),
+                                    static_cast<double>(pts[i].scanAngleRad),
+                                    static_cast<double>(pts[i].worldX),
+                                    static_cast<double>(pts[i].worldY),
+                                    static_cast<double>(pts[i].worldZ),
+                                    pts[i].stopPoint ? 1 : 0);
+        if (rowLen <= 0)
+        {
+            continue;
+        }
+
+        const size_t len = static_cast<size_t>(rowLen) < sizeof(row) ? static_cast<size_t>(rowLen) : sizeof(row) - 1;
+        if ((chunkLen + len) > sizeof(chunk))
+        {
+            btOut.write(reinterpret_cast<const uint8_t *>(chunk), chunkLen);
+            chunkLen = 0;
+            delay(ESP.getMaxAllocHeap() < 16384U ? 40 : 12);
+        }
+
+        memcpy(chunk + chunkLen, row, len);
+        chunkLen += len;
+    }
+
+    if (chunkLen > 0)
+    {
+        btOut.write(reinterpret_cast<const uint8_t *>(chunk), chunkLen);
+        delay(12);
     }
 
     btOut.print("MAP_END count=");

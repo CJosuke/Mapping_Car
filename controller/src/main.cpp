@@ -1,8 +1,8 @@
 #include <Arduino.h>
-#include <Wire.h>
+#include <SPI.h>
 #include <BluetoothSerial.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_ST7789.h>
 
 namespace
 {
@@ -18,11 +18,13 @@ namespace
     static int joystickCenterY = JOYSTICK_CENTER;
     static bool joystickCalibrated = false;
 
-    constexpr uint8_t OLED_SDA_PIN = 21;
-    constexpr uint8_t OLED_SCL_PIN = 22;
-    constexpr uint8_t OLED_ADDRESS = 0x3C;
-    constexpr uint8_t OLED_WIDTH = 128;
-    constexpr uint8_t OLED_HEIGHT = 64;
+    // ST7789 SPI display on hardware VSPI: SCK/SCL = GPIO18, MOSI/SDA = GPIO23 (fixed by the core).
+    constexpr uint8_t TFT_CS = 5;
+    constexpr uint8_t TFT_DC = 21;
+    constexpr uint8_t TFT_RST = 22;
+    constexpr uint8_t TFT_BL = 4;
+    constexpr uint16_t PANEL_WIDTH = 240;
+    constexpr uint16_t PANEL_HEIGHT = 320;
 
     constexpr unsigned long BT_CONNECT_TIMEOUT_MS = 8000UL;
     constexpr unsigned long BT_TIMEOUT_OVERLAY_MS = 3000UL;
@@ -33,8 +35,9 @@ namespace
     bool bluetoothPending = false;
     unsigned long connectionAttemptStartedMs = 0;
     bool timeoutOverlayActive = false;
+    bool timeoutOverlayDrawn = false;
     unsigned long timeoutOverlayUntilMs = 0;
-    Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, -1);
+    Adafruit_ST7789 display(TFT_CS, TFT_DC, TFT_RST);
 
     const char *robotConnectionStatusText()
     {
@@ -156,185 +159,144 @@ namespace
         menuState.menuNeedsRefresh = true;
     }
 
-    void renderOledMenu()
+    void drawCentered(const char *text, uint8_t size, uint16_t color, int16_t cy)
+    {
+        int16_t x1, y1;
+        uint16_t w, h;
+        display.setTextSize(size);
+        display.setTextColor(color);
+        display.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+        display.setCursor((display.width() - w) / 2 - x1, cy - h / 2 - y1);
+        display.print(text);
+    }
+
+    void drawRow(int16_t y, int16_t height, uint8_t size, const String &text, bool selected)
+    {
+        display.fillRect(0, y, display.width(), height, selected ? ST77XX_CYAN : ST77XX_BLACK);
+        display.setTextSize(size);
+        display.setTextColor(selected ? ST77XX_BLACK : ST77XX_WHITE);
+        display.setCursor(12, y + (height - (8 * size)) / 2);
+        display.print(text);
+    }
+
+    void renderDisplayMenu()
     {
         refreshMapMenuLabels();
-        display.clearDisplay();
 
         if (timeoutOverlayActive)
         {
-            display.fillRect(0, 0, OLED_WIDTH, OLED_HEIGHT, SSD1306_WHITE);
-            display.setTextColor(SSD1306_BLACK);
-            display.setTextSize(2);
-            display.setCursor(22, 18);
-            display.println("TIME");
-            display.setCursor(30, 40);
-            display.println("OUT");
-            display.display();
+            // Drawn once: re-filling the whole panel over SPI every loop pass would flicker.
+            if (!timeoutOverlayDrawn)
+            {
+                display.fillScreen(ST77XX_RED);
+                drawCentered("TIME", 6, ST77XX_WHITE, display.height() / 2 - 30);
+                drawCentered("OUT", 6, ST77XX_WHITE, display.height() / 2 + 40);
+                timeoutOverlayDrawn = true;
+            }
             return;
         }
 
-        display.setTextColor(SSD1306_WHITE);
-        display.setTextSize(1);
+        display.fillScreen(ST77XX_BLACK);
 
-        display.setCursor(0, 0);
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_CYAN);
+        display.setCursor(8, 8);
         display.print("MAPril");
 
-        display.setCursor(86, 0);
-        display.print("R:");
-        display.setCursor(98, 0);
-        display.print(robotConnectionStatusText());
+        const char *statusText = robotConnectionStatusText();
+        const uint16_t statusColor = controllerBt.connected() ? ST77XX_GREEN : (bluetoothPending ? ST77XX_YELLOW : ST77XX_RED);
+        display.setTextColor(statusColor);
+        display.setCursor(display.width() - 12 * 8, 8);
+        display.print("R: ");
+        display.print(statusText);
 
-        display.drawFastHLine(0, 10, OLED_WIDTH, SSD1306_WHITE);
+        display.drawFastHLine(0, 30, display.width(), ST77XX_WHITE);
 
         const bool submenuActive = menuState.soundMode || menuState.helpMode || menuState.mapMode;
 
         if (!submenuActive)
         {
-            const uint8_t menuStartY = 16;
-            const uint8_t itemHeight = 11;
+            const int16_t menuStartY = 40;
+            const int16_t itemHeight = 44;
 
             for (uint8_t index = 0; index < MENU_ITEMS; ++index)
             {
-                const bool selected = (index == menuState.selectedIndex);
-                const uint8_t y = menuStartY + (index * itemHeight);
-
-                if (selected)
+                String label = menuNames[index];
+                if ((index == 0 && menuState.motionMode) || (index == 1 && menuState.soundMode) ||
+                    (index == 2 && menuState.mapMode) || (index == 3 && menuState.helpMode))
                 {
-                    display.fillRect(0, y, OLED_WIDTH, itemHeight, SSD1306_WHITE);
-                    display.setTextColor(SSD1306_BLACK);
+                    label += " *";
                 }
-                else
-                {
-                    display.setTextColor(SSD1306_WHITE);
-                }
-
-                display.setCursor(8, y + 2);
-                display.print(menuNames[index]);
-
-                if (index == 0 && menuState.motionMode)
-                {
-                    display.print(" *");
-                }
-                if (index == 1 && menuState.soundMode)
-                {
-                    display.print(" *");
-                }
-                if (index == 2 && menuState.mapMode)
-                {
-                    display.print(" *");
-                }
-                if (index == 3 && menuState.helpMode)
-                {
-                    display.print(" *");
-                }
+                drawRow(menuStartY + (index * itemHeight), itemHeight - 4, 3, label, index == menuState.selectedIndex);
             }
         }
         else if (menuState.soundMode && menuState.selectedIndex == 1)
         {
-            display.setCursor(6, 15);
+            display.setTextSize(2);
+            display.setTextColor(ST77XX_YELLOW);
+            display.setCursor(12, 44);
             display.print("Sound");
 
-            display.setTextColor(SSD1306_WHITE);
-            display.setCursor(8, 32);
+            display.setTextSize(4);
+            display.setTextColor(ST77XX_GREEN);
+            display.setCursor(12, 88);
             display.print(soundNames[menuState.soundIndex]);
 
-            display.setTextColor(SSD1306_WHITE);
-            if (menuState.soundExitSelected)
-            {
-                display.fillRect(0, 44, OLED_WIDTH, 10, SSD1306_WHITE);
-                display.setTextColor(SSD1306_BLACK);
-                display.setCursor(8, 46);
-                display.print("Exit");
-            }
-            else
-            {
-                display.setTextColor(SSD1306_WHITE);
-                display.setCursor(8, 46);
-                display.print("Exit");
-            }
+            drawRow(180, 40, 3, "Exit", menuState.soundExitSelected);
         }
         else if (menuState.helpMode && menuState.selectedIndex == 3)
         {
-            const char *statusText = robotConnectionStatusText();
             const char *connectAction = controllerBt.connected() ? "Disc" : "Con";
-            const uint8_t rows[HELP_MENU_ITEMS] = {18, 30, 42};
+            const int16_t rows[HELP_MENU_ITEMS] = {50, 105, 160};
 
             for (uint8_t index = 0; index < HELP_MENU_ITEMS; ++index)
             {
-                const bool selected = (index == menuState.helpIndex);
-                const uint8_t y = rows[index];
-
-                if (selected)
-                {
-                    display.fillRect(0, y, OLED_WIDTH, 8, SSD1306_WHITE);
-                    display.setTextColor(SSD1306_BLACK);
-                }
-                else
-                {
-                    display.setTextColor(SSD1306_WHITE);
-                }
-
-                display.setCursor(8, y);
+                String label;
                 if (index == 0)
                 {
-                    display.print("Status: ");
-                    display.print(statusText);
+                    label = String("Status: ") + statusText;
                 }
                 else if (index == 1)
                 {
-                    display.print(connectAction);
+                    label = connectAction;
                 }
                 else
                 {
-                    display.print("Exit");
+                    label = "Exit";
                 }
+                drawRow(rows[index], 46, 3, label, index == menuState.helpIndex);
             }
         }
         else if (menuState.mapMode && menuState.selectedIndex == 2)
         {
-            const uint8_t rows[MAP_MENU_ITEMS] = {18, 30, 42};
+            const int16_t rows[MAP_MENU_ITEMS] = {44, 94, 144};
 
             for (uint8_t index = 0; index < MAP_MENU_ITEMS; ++index)
             {
-                const bool selected = (index == menuState.mapIndex);
-                const uint8_t y = rows[index];
-
-                if (selected)
-                {
-                    display.fillRect(0, y, OLED_WIDTH, 8, SSD1306_WHITE);
-                    display.setTextColor(SSD1306_BLACK);
-                }
-                else
-                {
-                    display.setTextColor(SSD1306_WHITE);
-                }
-
-                display.setCursor(8, y);
+                String label;
                 if (index == 0)
                 {
-                    display.print("Stepper: ");
-                    display.print(menuState.lidarStepperEnabled ? "ON" : "OFF");
+                    label = String("Stepper: ") + (menuState.lidarStepperEnabled ? "ON" : "OFF");
                 }
                 else if (index == 1)
                 {
-                    display.print("Telemetry: ");
-                    display.print(menuState.liveTelemetryEnabled ? "ON" : "OFF");
+                    label = String("Telemetry: ") + (menuState.liveTelemetryEnabled ? "ON" : "OFF");
                 }
                 else
                 {
-                    display.print("Exit");
+                    label = "Exit";
                 }
+                drawRow(rows[index], 46, 3, label, index == menuState.mapIndex);
             }
 
             if (menuState.liveTelemetryEnabled && liveTelemetryText.length() > 0)
             {
-                display.setCursor(4, 54);
-                display.print(liveTelemetryText.substring(0, 18));
+                display.setTextSize(2);
+                display.setTextColor(ST77XX_WHITE);
+                display.setCursor(8, 200);
+                display.print(liveTelemetryText.substring(0, 26));
             }
         }
-
-        display.display();
     }
 
     void printMenu()
@@ -859,30 +821,23 @@ void setup()
     Serial.begin(115200);
     delay(300);
 
-    Wire.begin(OLED_SDA_PIN, OLED_SCL_PIN);
-    if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS))
-    {
-        Serial.println("[CTRL] OLED init failed.");
-    }
-    else
-    {
-        Serial.println("[CTRL] SSD1306 OLED ready.");
-    }
+    pinMode(TFT_BL, OUTPUT);
+    digitalWrite(TFT_BL, HIGH);
 
-    display.clearDisplay();
-    display.setTextColor(SSD1306_WHITE);
-    display.setTextSize(1);
-    display.setCursor(24, 24);
-    display.println("MAPril");
-    display.setCursor(18, 36);
-    display.println("Controller");
-    display.display();
+    display.init(PANEL_WIDTH, PANEL_HEIGHT);
+    display.setRotation(1); // landscape: 320 x 240
+    Serial.println("[CTRL] ST7789 display ready.");
+
+    display.fillScreen(ST77XX_BLACK);
+    drawCentered("MAPril", 5, ST77XX_CYAN, display.height() / 2 - 20);
+    drawCentered("controller", 4, ST77XX_WHITE, display.height() / 2 + 25);
+    delay(1500);
 
     controllerBt.begin("MAPril_Controller");
     logDebug("Controller boot completed.");
     logDebug(String("Target robot: ") + ROBOT_DEVICE_NAME);
     logDebug(String("Joystick center: X=") + joystickCenterX + " Y=" + joystickCenterY);
-    renderOledMenu();
+    renderDisplayMenu();
 }
 
 void loop()
@@ -896,11 +851,12 @@ void loop()
         if (millis() >= timeoutOverlayUntilMs)
         {
             timeoutOverlayActive = false;
+            timeoutOverlayDrawn = false;
             menuState.menuNeedsRefresh = true;
         }
         else
         {
-            renderOledMenu();
+            renderDisplayMenu();
             digitalWrite(STATUS_LED, LOW);
             delay(25);
             return;
@@ -926,7 +882,7 @@ void loop()
     if (menuState.menuNeedsRefresh)
     {
         printMenu();
-        renderOledMenu();
+        renderDisplayMenu();
         menuState.menuNeedsRefresh = false;
     }
 

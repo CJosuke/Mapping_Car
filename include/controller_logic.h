@@ -23,6 +23,7 @@ enum class RobotCommand : uint8_t
     SOUND_HIGH,
     SOUND_SAD,
     MAP_TOGGLE,
+    START_SELF_DRIVE,
     MAP_DUMP,
     HELP,
     DISCONNECT_BLUETOOTH,

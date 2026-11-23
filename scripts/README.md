@@ -4,7 +4,8 @@ This folder contains the host-side helper scripts used to connect to the robot, 
 
 ## Files
 
-- `bluetooth_map_logger.py` — connects to the robot over Bluetooth serial, issues commands, and saves incoming data to `bluetooth_logs/`
+- `bluetooth_map_logger.py` — connects to the robot over Bluetooth serial, issues commands, and saves incoming data to timestamped, indexed folders under `bluetooth_logs/`
+- `autonomous_drive_logger.py` — convenience wrapper for capturing an autonomous-drive dump with the same naming pattern and data location
 - `map_dump_visualizer.py` — parses saved map CSV dumps and generates the obstacle/travel plots used for analysis
 
 ## Typical usage
