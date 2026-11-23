@@ -20,7 +20,7 @@ namespace
     // mapped into [MOTOR_MIN_POWER, MOTOR_MAX_POWER] instead of starting from 1.
     constexpr float JOYSTICK_MOTION_DEADZONE = 0.06f;
     constexpr int MOTOR_MIN_POWER = 120;
-    constexpr int MOTOR_MAX_POWER = 240;
+    constexpr int MOTOR_MAX_POWER = 170;
     constexpr int POWER_SEND_STEP = 4;
     constexpr uint8_t MENU_ITEMS = 4;
     static int joystickCenterX = JOYSTICK_CENTER;

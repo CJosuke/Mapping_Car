@@ -122,10 +122,20 @@ Screen is the 320x240 ST7789 in landscape. Settle the open decisions below first
 
 ## Controller to robot link
 
-- [ ] Investigate the BLE disconnect after a few seconds of motion control
-  - Check the robot USB serial monitor for a reboot (Reset reason BROWNOUT or POWERON) at the moment of the drop
-  - Repeat with the wheels lifted off the ground to separate a power problem from a link problem
-  - If it is power: add bulk capacitors on the motor and ESP32 supplies, or give the ESP32 its own regulator
-  - Optionally add motor soft-start and log the BLE disconnect reason on both ends
+- [ ] Motor-caused BLE disconnects (motors confirmed as the trigger: any motor power drops the link)
+  - Done in software: motor soft-start (PWM climbs gradually instead of stepping), lower max drive power from the controller, BLE disconnect reason logging on both ends
+  - Still to do in hardware: 0.1 uF ceramic capacitor across each motor's terminals, bulk capacitor (470-1000 uF) on the motor supply and near the ESP32, or give the ESP32 its own regulator or battery with a common ground
+  - Note: low PWM duty on a stalled motor still draws stall current in pulses, so low power does not mean low electrical noise
+  - Check the disconnect reason in the logs: 0x08 means the link was lost (noise or reset), 0x16 means the robot's own software ended it
+
+- [ ] Fix lidar sweep when turned on from the controller
+  - Problem: turning the lidar on from the controller does one 360 degree pass in the same direction every time
+  - Wanted: act like the terminal controls: sweep 360 degrees and remember which way it turned last, then sweep the opposite way next time
+  - Check first: the robot's stepper start handler calls the sweep with its default direction and never uses the remembered direction that the autonomous scan uses, and the controller and terminal send the same command, so work out why they behave differently
+  - Re-test from both the controller and the terminal after the fix
+
+- [ ] Fix command framing on the robot (can cause disconnects with the new drive command)
+  - Problem: a drive line like #120,-240 or a sound line like !happy1 can arrive in pieces; the leftover characters are then read as single-letter commands, and 0 means disconnect Bluetooth
+  - Fix: keep the partly received line in a buffer between loop passes and process it only when the newline arrives
 
 > Add any future work requests to this file as needed.

@@ -1200,6 +1200,7 @@ void loop()
 {
     setCheckpoint(1);
     serialBt.service();
+    movement::update();
 
     // Report why the BLE link dropped: USB serial immediately, and over BLE after the next reconnect.
     static String bleDisconnectNote;

@@ -35,6 +35,11 @@ namespace movement
 
     // Generic differential-drive API for joystick or heading-based inputs.
     void moveDifferential(int16_t leftPower, int16_t rightPower);
+
+    // Soft-start: moveBasic/moveDifferential set a target and update() raises the real PWM toward it
+    // gradually. Call update() every loop pass. Power reductions, stop() and direction flips are
+    // immediate; only increases are rate limited.
+    void update();
     WheelPower calculateWheelPowersForAngle(float angleDegrees, float magnitude, uint8_t maxPower = 255);
     void moveByAngle(float angleDegrees, float magnitude, uint8_t maxPower = 255);
 

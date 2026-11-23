@@ -71,24 +71,74 @@ namespace movement
             return static_cast<uint8_t>(clamped);
         }
 
-        void applyWheel(WheelDirection direction, uint8_t channelA, uint8_t channelB, uint8_t duty)
+        // Soft-start state per wheel. target is the requested signed duty (-255..255, negative =
+        // reverse); current is the duty actually on the pins, which climbs toward target at
+        // kRampDutyPerMs (0 -> 170 in about 0.4 s) so the motors never see a full-power step.
+        struct WheelRamp
         {
-            switch (direction)
+            float current = 0.0f;
+            int16_t target = 0;
+            int16_t written = 0;
+        };
+
+        constexpr float kRampDutyPerMs = 0.4f;
+        WheelRamp leftRamp;
+        WheelRamp rightRamp;
+        uint32_t lastRampMicros = 0;
+
+        void writeSigned(int16_t signedDuty, uint8_t channelA, uint8_t channelB)
+        {
+            const uint8_t magnitude = clampDutyFromSigned(signedDuty);
+            if (signedDuty > 0)
             {
-            case WheelDirection::FORWARD:
-                ledcWriteChannel(channelA, duty);
+                ledcWriteChannel(channelA, magnitude);
                 ledcWriteChannel(channelB, 0);
-                break;
-            case WheelDirection::REVERSE:
-                ledcWriteChannel(channelA, 0);
-                ledcWriteChannel(channelB, duty);
-                break;
-            case WheelDirection::STOP:
-            default:
-                ledcWriteChannel(channelA, 0);
-                ledcWriteChannel(channelB, 0);
-                break;
             }
+            else if (signedDuty < 0)
+            {
+                ledcWriteChannel(channelA, 0);
+                ledcWriteChannel(channelB, magnitude);
+            }
+            else
+            {
+                ledcWriteChannel(channelA, 0);
+                ledcWriteChannel(channelB, 0);
+            }
+        }
+
+        void stepRamp(WheelRamp &wheel, float dtMs)
+        {
+            const float target = static_cast<float>(wheel.target);
+            if (wheel.target == 0)
+            {
+                wheel.current = 0.0f;
+                return;
+            }
+            if (wheel.current != 0.0f && ((wheel.current > 0.0f) != (target > 0.0f)))
+            {
+                // Direction flip: drop to zero first, then ramp up the other way.
+                wheel.current = 0.0f;
+                return;
+            }
+            if (fabsf(target) <= fabsf(wheel.current))
+            {
+                wheel.current = target;
+                return;
+            }
+            const float magnitude = fminf(fabsf(target), fabsf(wheel.current) + (kRampDutyPerMs * dtMs));
+            wheel.current = (target > 0.0f) ? magnitude : -magnitude;
+        }
+
+        void setTargets(int16_t leftSigned, int16_t rightSigned)
+        {
+            // Restart the ramp clock only when coming from a full stop, so repeated calls with the
+            // same target (autonomous mode calls every loop) do not keep resetting the elapsed time.
+            if (leftRamp.target == 0 && rightRamp.target == 0)
+            {
+                lastRampMicros = micros();
+            }
+            leftRamp.target = leftSigned;
+            rightRamp.target = rightSigned;
         }
     } // namespace
 
@@ -134,8 +184,8 @@ namespace movement
         const uint8_t leftDuty = applyTrim(duty, leftTrimPercent);
         const uint8_t rightDuty = applyTrim(duty, rightTrimPercent);
 
-        applyWheel(rightWheel, CH_RIGHT_IN1, CH_RIGHT_IN2, rightDuty);
-        applyWheel(leftWheel, CH_LEFT_IN1, CH_LEFT_IN2, leftDuty);
+        setTargets(static_cast<int16_t>(static_cast<int>(leftWheel) * leftDuty),
+                   static_cast<int16_t>(static_cast<int>(rightWheel) * rightDuty));
     }
 
     void moveDifferential(int16_t leftPower, int16_t rightPower)
@@ -148,10 +198,40 @@ namespace movement
         const uint8_t leftDuty = applyTrim(clampDutyFromSigned(leftPower), leftTrimPercent);
         const uint8_t rightDuty = applyTrim(clampDutyFromSigned(rightPower), rightTrimPercent);
 
-        applyWheel(leftPower >= 0 ? WheelDirection::FORWARD : WheelDirection::REVERSE,
-                   CH_LEFT_IN1, CH_LEFT_IN2, leftDuty);
-        applyWheel(rightPower >= 0 ? WheelDirection::FORWARD : WheelDirection::REVERSE,
-                   CH_RIGHT_IN1, CH_RIGHT_IN2, rightDuty);
+        setTargets(static_cast<int16_t>((leftPower >= 0) ? leftDuty : -static_cast<int>(leftDuty)),
+                   static_cast<int16_t>((rightPower >= 0) ? rightDuty : -static_cast<int>(rightDuty)));
+    }
+
+    void update()
+    {
+        if (!initialized)
+        {
+            return;
+        }
+
+        const uint32_t nowMicros = micros();
+        float dtMs = static_cast<float>(nowMicros - lastRampMicros) / 1000.0f;
+        lastRampMicros = nowMicros;
+        if (dtMs > 50.0f)
+        {
+            dtMs = 50.0f; // after a long stall, do not jump the ramp
+        }
+
+        stepRamp(leftRamp, dtMs);
+        stepRamp(rightRamp, dtMs);
+
+        const int16_t leftNow = static_cast<int16_t>(lroundf(leftRamp.current));
+        const int16_t rightNow = static_cast<int16_t>(lroundf(rightRamp.current));
+        if (leftNow != leftRamp.written)
+        {
+            writeSigned(leftNow, CH_LEFT_IN1, CH_LEFT_IN2);
+            leftRamp.written = leftNow;
+        }
+        if (rightNow != rightRamp.written)
+        {
+            writeSigned(rightNow, CH_RIGHT_IN1, CH_RIGHT_IN2);
+            rightRamp.written = rightNow;
+        }
     }
 
     WheelPower calculateWheelPowersForAngle(float angleDegrees, float magnitude, uint8_t maxPower)
@@ -184,6 +264,9 @@ namespace movement
         {
             return;
         }
+
+        leftRamp = WheelRamp{};
+        rightRamp = WheelRamp{};
 
         ledcWriteChannel(CH_RIGHT_IN1, 0);
         ledcWriteChannel(CH_RIGHT_IN2, 0);
