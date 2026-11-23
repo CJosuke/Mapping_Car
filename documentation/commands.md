@@ -7,27 +7,31 @@ cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
 ```
 
-## Bluetooth connect to the robot
+## Connect to the robot (BLE)
+
+The robot and controller now talk over BLE (Nordic UART service). There is no pairing and no
+`blueutil`/serial port step: the logger scans for the BLE name `MAPril_Robot` and connects. Only one
+device can be connected to the robot at a time, so close the logger before using the controller.
+On macOS, allow Bluetooth for your terminal app (System Settings > Privacy & Security > Bluetooth).
+
+## Start the host BLE logger
 
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-blueutil --connect "MAPril_Robot"
+python scripts/bluetooth_map_logger.py
 ```
 
-## Start the host Bluetooth logger / serial monitor
+Options: `--name MAPril_Robot`, `--address <ble-address>` to skip scanning, `--scan-timeout 10`.
+
+## Serial debugging over USB
 
 ```bash
-cd /Users/arthurmahu/Development/Mapping_Car
-source .venv/bin/activate
-python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+screen /dev/cu.usbserial-XXXX 115200
 ```
 
-## Start terminal screen session for serial debugging
-
-```bash
-screen /dev/cu.MAPril_Robot 115200
-```
+(Use the robot's USB serial port from `pio device list`; the old `/dev/cu.MAPril_Robot` Bluetooth
+port no longer exists.)
 
 To exit screen:
 
@@ -64,48 +68,23 @@ These are the main robot commands sent over Bluetooth / serial while connected:
 - `W / A / S / D` — move
 - `X` — stop
 - `1 / 2 / 3` — speed level
-- `0` — disconnect Bluetooth
+- `0` — disconnect BLE
 - `K / L` — stop/start lidar stepper
 - `V` — toggle live IMU/Lidar telemetry
 - `J / M / T / C` — quick sounds
 - `B / Y / Q` — quick sounds
 - `R` — start/stop mapping session
-- `P` — send map data over Bluetooth
+- `G` — start/stop autonomous drive (map is sent when it stops)
+- `P` — send map data over BLE
 - `H` or `?` — help
-
-## Useful BT pairing / connect commands
-
-```bash
-cd /Users/arthurmahu/Development/Mapping_Car
-source .venv/bin/activate
-bluetoothctl
-```
-
-Then inside bluetoothctl:
-
-```bash
-power on
-agent on
-default-agent
-scan on
-pair <MAC>
-connect <MAC>
-trust <MAC>
-```
-
-If you want to disconnect from the robot via macOS shell:
-
-```bash
-blueutil --disconnect "MAPril_Robot"
-```
 
 ## Robot mapping workflow
 
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-blueutil --connect "MAPril_Robot"
-python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py
 ```
 
-Then send commands from the terminal or controller to start mapping, move, and dump map logs.
+Then send commands from the terminal to start mapping, move, and dump map logs. (The handheld
+controller connects to the robot over BLE the same way, from its Help > Con menu.)

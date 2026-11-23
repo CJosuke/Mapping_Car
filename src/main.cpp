@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include <BluetoothSerial.h>
+#include "ble_serial_server.h"
 #include <Wire.h>
 #include <esp_system.h>
 
@@ -35,7 +35,7 @@ namespace
     constexpr uint8_t SPEED_DUTY_2 = 190;
     constexpr uint8_t SPEED_DUTY_3 = 240;
 
-    BluetoothSerial serialBt;
+    BleSerialServer serialBt;
     ImuMpu6050 imu;
     TfLunaLidar lidar;
     robot_map::MapBuilder mapper;
@@ -1109,8 +1109,8 @@ void setup()
     Serial.println(resetReasonName(esp_reset_reason()));
 
     serialBt.begin(BT_DEVICE_NAME);
-    Serial.println("Bluetooth server ready.");
-    Serial.print("BT name: ");
+    Serial.println("BLE UART server ready.");
+    Serial.print("BLE name: ");
     Serial.println(BT_DEVICE_NAME);
 
     movement::begin({RIGHT_IN1, RIGHT_IN2, LEFT_IN1, LEFT_IN2});
@@ -1153,6 +1153,7 @@ void setup()
 void loop()
 {
     setCheckpoint(1);
+    serialBt.service();
     serviceInput(Serial, Serial);
     serviceInput(serialBt, serialBt);
 

@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <SPI.h>
-#include <BluetoothSerial.h>
+#include "ble_serial_client.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 
@@ -29,7 +29,7 @@ namespace
     constexpr unsigned long BT_CONNECT_TIMEOUT_MS = 8000UL;
     constexpr unsigned long BT_TIMEOUT_OVERLAY_MS = 3000UL;
 
-    BluetoothSerial controllerBt;
+    BleSerialClient controllerBt;
     char lastMotionCommand = '\0';
     bool lastBluetoothConnected = false;
     bool bluetoothPending = false;

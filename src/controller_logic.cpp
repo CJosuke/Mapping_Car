@@ -158,9 +158,8 @@ void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
     const robot_map::MapPoint *pts = map.points();
     const size_t count = map.pointCount();
 
-    // Rows are packed into ~320 byte chunks (one Bluetooth SPP packet is 330 bytes) so the stack
-    // allocates one packet per ~5 rows instead of one per row, and each chunk is followed by a
-    // pause that lets the Bluetooth task drain. The pause doubles when the heap is low.
+    // Rows are packed into ~320 byte chunks. The BLE serial layer queues them and blocks only when
+    // its transmit buffer is full, which paces the dump to the actual link speed.
     char chunk[320];
     size_t chunkLen = 0;
 
@@ -187,7 +186,6 @@ void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
         {
             btOut.write(reinterpret_cast<const uint8_t *>(chunk), chunkLen);
             chunkLen = 0;
-            delay(ESP.getMaxAllocHeap() < 16384U ? 40 : 12);
         }
 
         memcpy(chunk + chunkLen, row, len);
@@ -197,7 +195,6 @@ void sendMapDataOverBluetooth(Stream &btOut, const robot_map::MapBuilder &map)
     if (chunkLen > 0)
     {
         btOut.write(reinterpret_cast<const uint8_t *>(chunk), chunkLen);
-        delay(12);
     }
 
     btOut.print("MAP_END count=");

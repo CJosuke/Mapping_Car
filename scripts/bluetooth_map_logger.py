@@ -1,38 +1,44 @@
 #!/usr/bin/env python3
+"""MAPril BLE logger: talks to the robot's BLE UART service, sends keyboard commands and saves map dumps."""
 
 import argparse
+import asyncio
+import codecs
 import os
-import select
 import sys
 import termios
-import time
 import tty
 from datetime import datetime
 from pathlib import Path
 
 try:
-    import serial
+    from bleak import BleakClient, BleakScanner
 except ImportError as exc:
     raise SystemExit(
-        "pyserial is required. Install it with: python3 -m pip install pyserial"
+        "bleak is required. Install it with: python3 -m pip install bleak"
     ) from exc
 
 
-DEFAULT_PORT = "/dev/cu.MAPril_Robot"
-DEFAULT_BAUD = 115200
+# Nordic UART Service layout, matching include/ble_serial_server.h on the robot.
+SERVICE_UUID = "6e400001-b5a0-f393-e0a9-e50e24dcca9e"
+RX_UUID = "6e400002-b5a0-f393-e0a9-e50e24dcca9e"  # we write commands here
+TX_UUID = "6e400003-b5a0-f393-e0a9-e50e24dcca9e"  # robot notifies output here
+DEFAULT_NAME = "MAPril_Robot"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LOG_DIR = PROJECT_ROOT / "bluetooth_logs"
+COMMAND_KEYS = {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "g", "j", "m", "t", "c", "b", "y", "r", "h", "?", "p"}
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Connect to the MAPril robot over Bluetooth serial, send motion commands, "
+            "Connect to the MAPril robot over BLE, send motion commands, "
             "and automatically save map dumps when you press 'p'."
         )
     )
-    parser.add_argument("--port", default=os.environ.get("MAPRIL_PORT", DEFAULT_PORT), help="Bluetooth serial port, e.g. /dev/cu.MAPril_Robot")
-    parser.add_argument("--baud", type=int, default=DEFAULT_BAUD, help="Serial baud rate")
+    parser.add_argument("--name", default=os.environ.get("MAPRIL_NAME", DEFAULT_NAME), help="BLE name of the robot")
+    parser.add_argument("--address", default=os.environ.get("MAPRIL_ADDRESS"), help="Skip scanning and connect to this BLE address/UUID")
+    parser.add_argument("--scan-timeout", type=float, default=10.0, help="Seconds to scan for the robot")
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger writes the session and map files")
     parser.add_argument("--data-prefix", default="MD", help="Prefix used for generated capture names (example: MD_11-15-26_001)")
     return parser.parse_args()
@@ -72,16 +78,16 @@ def print_help():
     print("  w/a/s/d        = move forward/left/back/right")
     print("  x              = stop")
     print("  1/2/3          = speed levels")
-    print("  0              = disconnect Bluetooth")
+    print("  0              = disconnect BLE")
     print("  l/k            = start/stop lidar stepper")
     print("  v              = toggle live IMU/Lidar telemetry")
-    print("  g              = start autonomous drive (default 3m target)")
-    print("  j/m/t/c/b/y/q  = quick sounds")
+    print("  g              = start/stop autonomous drive (default 5m target, dumps map on stop)")
+    print("  j/m/t/c/b/y    = quick sounds")
     print("  r              = start/stop mapping session")
-    print("  p              = send MAP_DUMP over Bluetooth and save the returned CSV")
+    print("  p              = send MAP_DUMP over BLE and save the returned CSV")
     print("  h/?            = help")
     print("  q              = quit")
-    print("\nTip: keep the robot connected first with: blueutil --connect \"MAPril_Robot\"")
+    print("\nNo pairing needed: the logger scans for the BLE name 'MAPril_Robot' and connects.")
 
 
 def enable_raw_keyboard():
@@ -98,99 +104,134 @@ def restore_keyboard(old_settings):
         termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old_settings)
 
 
+class MapCapture:
+    """Line-based MAP_BEGIN..MAP_END capture that works however BLE splits the text into chunks."""
+
+    def __init__(self, map_file: Path):
+        self.map_file = map_file
+        self.active = False
+        self.carry = ""
+
+    def feed(self, text: str) -> list[str]:
+        messages: list[str] = []
+        self.carry += text
+        lines = self.carry.split("\n")
+        self.carry = lines.pop()  # last element is a partial line (or empty)
+
+        for line in lines:
+            if not self.active and "MAP_BEGIN" in line:
+                self.active = True
+                self.map_file.write_text(line + "\n", encoding="utf-8")
+                messages.append(f"[map capture started -> {self.map_file}]")
+            elif self.active:
+                with open(self.map_file, "a", encoding="utf-8") as map_fp:
+                    map_fp.write(line + "\n")
+                if "MAP_END" in line:
+                    self.active = False
+                    messages.append(f"[map capture saved -> {self.map_file}]")
+        return messages
+
+
+async def find_robot(args):
+    if args.address:
+        return args.address
+
+    print(f"Scanning for BLE device '{args.name}' ...")
+
+    def matches(device, advertisement):
+        uuids = [u.lower() for u in (advertisement.service_uuids or [])]
+        return device.name == args.name or advertisement.local_name == args.name or SERVICE_UUID in uuids
+
+    return await BleakScanner.find_device_by_filter(matches, timeout=args.scan_timeout)
+
+
+async def run(args, run_dir: Path, session_file: Path, dump_file: Path):
+    device = await find_robot(args)
+    if device is None:
+        print(f"Could not find '{args.name}'. Make sure the robot is powered on and not already connected to another device.")
+        print("On macOS, also allow Bluetooth for your terminal app in System Settings > Privacy & Security > Bluetooth.")
+        return 1
+
+    loop = asyncio.get_running_loop()
+    disconnected = asyncio.Event()
+    keys: asyncio.Queue[str] = asyncio.Queue()
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    capture = MapCapture(dump_file)
+
+    def on_notify(_characteristic, data: bytearray):
+        text = decoder.decode(bytes(data))
+        if not text:
+            return
+        print(text, end="", flush=True)
+        with open(session_file, "a", encoding="utf-8") as log_fp:
+            log_fp.write(text)
+        for message in capture.feed(text):
+            print(f"\n{message}", flush=True)
+
+    def on_disconnect(_client):
+        loop.call_soon_threadsafe(disconnected.set)
+
+    def on_stdin():
+        for char in os.read(sys.stdin.fileno(), 32).decode("utf-8", errors="ignore"):
+            keys.put_nowait(char)
+
+    async with BleakClient(device, disconnected_callback=on_disconnect) as client:
+        print(f"Connected to {getattr(device, 'name', None) or device}.")
+        await client.start_notify(TX_UUID, on_notify)
+
+        old_settings = enable_raw_keyboard()
+        if sys.stdin.isatty():
+            loop.add_reader(sys.stdin.fileno(), on_stdin)
+        try:
+            while not disconnected.is_set():
+                try:
+                    key = await asyncio.wait_for(keys.get(), timeout=0.2)
+                except asyncio.TimeoutError:
+                    continue
+
+                cmd = key.lower()
+                if cmd == "q" or key == "\x03":
+                    print("\nExiting logger.")
+                    break
+                if cmd in COMMAND_KEYS:
+                    if cmd == "h":
+                        print_help()
+                    await client.write_gatt_char(RX_UUID, cmd.encode("ascii") + b"\n", response=False)
+                    print(f"[sent: {cmd}]")
+                    if cmd == "p":
+                        print("[waiting for MAP_BEGIN/MAP_END payload...]")
+                    elif cmd == "g":
+                        print("[autonomous drive toggled; the map is sent when it stops]")
+                else:
+                    print(f"[ignored: {key!r}]")
+
+            if disconnected.is_set():
+                print("\nRobot disconnected.")
+        finally:
+            if sys.stdin.isatty():
+                loop.remove_reader(sys.stdin.fileno())
+            restore_keyboard(old_settings)
+    return 0
+
+
 def main():
     args = parse_args()
-    old_settings = enable_raw_keyboard()
     log_dir = ensure_log_dir(args.log_dir)
     run_dir, session_file, dump_file = create_run_bundle(log_dir, args.data_prefix)
-    current_map_file = dump_file
-    in_map_payload = False
 
-    print(f"Opening Bluetooth serial port: {args.port}")
-    print(f"Baud: {args.baud}")
     print(f"Session log: {session_file}")
     print_help()
 
     try:
-        ser = serial.Serial(args.port, args.baud, timeout=0.1)
-    except serial.SerialException as exc:
-        print(f"Could not open {args.port}")
-        print(f"Reason: {exc}")
-        print("Make sure the robot is paired and connected first:")
-        print('  blueutil --connect "MAPril_Robot"')
-        raise SystemExit(1)
+        code = asyncio.run(run(args, run_dir, session_file, dump_file))
+    except KeyboardInterrupt:
+        code = 0
+    except Exception as exc:  # bleak raises platform-specific errors
+        print(f"\nBLE error: {exc}")
+        code = 1
 
-    time.sleep(0.5)
-
-    try:
-        while True:
-            # Read incoming bytes from the Bluetooth stream.
-            if ser.in_waiting > 0:
-                data = ser.read(ser.in_waiting)
-                text = data.decode("utf-8", errors="replace")
-                if text:
-                    print(text, end="")
-                    if session_file.exists():
-                        with open(session_file, "a", encoding="utf-8") as log_fp:
-                            log_fp.write(text)
-                    else:
-                        with open(session_file, "w", encoding="utf-8") as log_fp:
-                            log_fp.write(text)
-
-                    if "MAP_BEGIN" in text:
-                        in_map_payload = True
-                        current_map_file = run_dir / f"{run_dir.name}_map.csv"
-                        current_map_file.write_text("", encoding="utf-8")
-                        current_map_file.write_text(text + "\n", encoding="utf-8")
-                        print(f"\n[map capture started -> {current_map_file}]")
-
-                    elif in_map_payload and current_map_file is not None:
-                        with open(current_map_file, "a", encoding="utf-8") as map_fp:
-                            map_fp.write(text)
-
-                    if "MAP_END" in text:
-                        in_map_payload = False
-                        if current_map_file is not None:
-                            print(f"\n[map capture saved -> {current_map_file}]")
-                            current_map_file = None
-
-            # Read keyboard input without blocking. In raw mode each key arrives immediately.
-            ready, _, _ = select.select([sys.stdin], [], [], 0.05)
-            if ready:
-                key = sys.stdin.read(1)
-                if not key:
-                    continue
-
-                cmd = key.lower()
-                if cmd in {"w", "a", "s", "d", "x", "1", "2", "3", "0", "l", "k", "v", "g", "j", "m", "t", "c", "b", "y", "q", "r", "h", "?", "p"}:
-                    if cmd == "q":
-                        print("\nExiting logger.")
-                        break
-
-                    if cmd == "h":
-                        print_help()
-
-                    ser.write(cmd.encode("ascii"))
-                    ser.write(b"\n")
-                    print(f"[sent: {cmd}]")
-
-                    if cmd == "p":
-                        print("[waiting for MAP_BEGIN/MAP_END payload...]")
-                    elif cmd == "g":
-                        print("[waiting for autonomous-drive MAP_BEGIN/MAP_END payload...]")
-
-                elif key == "\x03":
-                    print("\nExiting logger.")
-                    break
-                else:
-                    print(f"[ignored: {key!r}]")
-
-            time.sleep(0.02)
-
-    finally:
-        restore_keyboard(old_settings)
-        ser.close()
-        print("\nBluetooth logger closed.")
+    print("\nBLE logger closed.")
+    raise SystemExit(code)
 
 
 if __name__ == "__main__":
