@@ -24,6 +24,10 @@ public:
     // Pumps queued output to the radio. Call from loop(); write() also calls it while waiting.
     void service();
 
+    // Returns true once per disconnect, with the raw NimBLE reason and how long the link was up.
+    bool takeDisconnectEvent(int &reason, uint32_t &connectedMs);
+    static const char *describeDisconnect(int reason);
+
     int available() override;
     int read() override;
     int peek() override;
@@ -84,6 +88,10 @@ private:
     volatile bool subscribed_ = false;
     volatile uint16_t connHandle_ = BLE_HS_CONN_HANDLE_NONE;
     volatile uint16_t mtu_ = 23;
+    volatile bool disconnectPending_ = false;
+    volatile int disconnectReason_ = 0;
+    volatile uint32_t connectedAtMs_ = 0;
+    volatile uint32_t sessionMs_ = 0;
 
     // RX: written by the BLE host task, read by loop().
     uint8_t rxBuf_[kRxSize];

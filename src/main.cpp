@@ -1072,11 +1072,57 @@ namespace
         }
     }
 
+    // "#<left>,<right>" sets each wheel's power directly (-255..255, negative = reverse). Sent by the
+    // handheld controller at joystick rate, so it is applied silently with no reply.
+    void processDriveCommand(const String &text)
+    {
+        const int comma = text.indexOf(',');
+        if (comma <= 0)
+        {
+            return;
+        }
+
+        const int left = constrain(text.substring(0, comma).toInt(), -255, 255);
+        const int right = constrain(text.substring(comma + 1).toInt(), -255, 255);
+
+        if (left == 0 && right == 0)
+        {
+            if (!stopCommandActive)
+            {
+                stopCommandStartedMs = millis();
+            }
+            stopCommandActive = true;
+            movement::stop();
+        }
+        else
+        {
+            stopCommandActive = false;
+            stopCommandStartedMs = 0;
+            movement::moveDifferential(static_cast<int16_t>(left), static_cast<int16_t>(right));
+        }
+    }
+
     void serviceInput(Stream &input, Stream &reply)
     {
         while (input.available() > 0)
         {
             const char c = static_cast<char>(input.read());
+
+            if (c == '#')
+            {
+                String driveBuffer;
+                while (input.available() > 0)
+                {
+                    const char next = static_cast<char>(input.read());
+                    if (next == '\n' || next == '\r' || next == ';')
+                    {
+                        break;
+                    }
+                    driveBuffer += next;
+                }
+                processDriveCommand(driveBuffer);
+                continue;
+            }
 
             if (c == '!')
             {
@@ -1154,6 +1200,22 @@ void loop()
 {
     setCheckpoint(1);
     serialBt.service();
+
+    // Report why the BLE link dropped: USB serial immediately, and over BLE after the next reconnect.
+    static String bleDisconnectNote;
+    int bleReason = 0;
+    uint32_t bleLinkMs = 0;
+    if (serialBt.takeDisconnectEvent(bleReason, bleLinkMs))
+    {
+        bleDisconnectNote = String("[BLE] client disconnected after ") + String(bleLinkMs / 1000.0f, 1) + " s: " +
+                            BleSerialServer::describeDisconnect(bleReason) + " (reason 0x" + String(bleReason, HEX) + ")";
+        Serial.println(bleDisconnectNote);
+    }
+    if (bleDisconnectNote.length() > 0 && serialBt.connected())
+    {
+        serialBt.println(bleDisconnectNote);
+        bleDisconnectNote = "";
+    }
     serviceInput(Serial, Serial);
     serviceInput(serialBt, serialBt);
 

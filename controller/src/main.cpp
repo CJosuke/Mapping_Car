@@ -13,6 +13,15 @@ namespace
     constexpr uint8_t JOYSTICK_SWITCH_PIN = 27;
     constexpr int JOYSTICK_DEADZONE = 350;
     constexpr int JOYSTICK_CENTER = 2048;
+    constexpr int ADC_MAX = 4095;
+
+    // Proportional drive tuning. The deadzone is a fraction of full stick travel around the
+    // calibrated centre. Motors stall below MOTOR_MIN_POWER, so any wheel that should move is
+    // mapped into [MOTOR_MIN_POWER, MOTOR_MAX_POWER] instead of starting from 1.
+    constexpr float JOYSTICK_MOTION_DEADZONE = 0.06f;
+    constexpr int MOTOR_MIN_POWER = 120;
+    constexpr int MOTOR_MAX_POWER = 240;
+    constexpr int POWER_SEND_STEP = 4;
     constexpr uint8_t MENU_ITEMS = 4;
     static int joystickCenterX = JOYSTICK_CENTER;
     static int joystickCenterY = JOYSTICK_CENTER;
@@ -30,7 +39,9 @@ namespace
     constexpr unsigned long BT_TIMEOUT_OVERLAY_MS = 3000UL;
 
     BleSerialClient controllerBt;
-    char lastMotionCommand = '\0';
+    int lastSentLeftPower = 0;
+    int lastSentRightPower = 0;
+    bool motionOutputValid = false;
     bool lastBluetoothConnected = false;
     bool bluetoothPending = false;
     unsigned long connectionAttemptStartedMs = 0;
@@ -468,22 +479,66 @@ namespace
         }
     }
 
-    void sendBluetoothMotionCommand(char command)
+    // Sends "#<left>,<right>\n" (each -255..255, negative = reverse). Only sent when a wheel changes
+    // by at least POWER_SEND_STEP or the robot flips between stopped and moving.
+    void sendDriveCommand(int left, int right, bool force)
     {
         if (!controllerBt.connected())
         {
             return;
         }
 
-        if (lastMotionCommand == command)
+        const bool stopNow = (left == 0 && right == 0);
+        const bool stopBefore = (lastSentLeftPower == 0 && lastSentRightPower == 0);
+        const bool changed = !motionOutputValid || (stopNow != stopBefore) ||
+                             (abs(left - lastSentLeftPower) >= POWER_SEND_STEP) ||
+                             (abs(right - lastSentRightPower) >= POWER_SEND_STEP);
+        if (!changed && !force)
         {
             return;
         }
 
-        lastMotionCommand = command;
-        controllerBt.write(command);
-        controllerBt.write('\n');
-        logStateChange(String("BT -> ") + command);
+        char buffer[24];
+        const int length = snprintf(buffer, sizeof(buffer), "#%d,%d\n", left, right);
+        controllerBt.write(reinterpret_cast<const uint8_t *>(buffer), static_cast<size_t>(length));
+
+        if (!motionOutputValid || stopNow != stopBefore)
+        {
+            logStateChange(String("Drive -> L=") + left + " R=" + right);
+        }
+        lastSentLeftPower = left;
+        lastSentRightPower = right;
+        motionOutputValid = true;
+    }
+
+    void stopDriveOutput()
+    {
+        sendDriveCommand(0, 0, true);
+        motionOutputValid = false;
+    }
+
+    // Signed fraction -1..1 of the stick travel on one side of the calibrated centre. Each side is
+    // normalised separately because the centre is rarely exactly mid-range.
+    float normalizeAxis(int raw, int center)
+    {
+        const int delta = raw - center;
+        const int span = (delta >= 0) ? (ADC_MAX - center) : center;
+        if (span <= 0)
+        {
+            return 0.0f;
+        }
+        return constrain(static_cast<float>(delta) / static_cast<float>(span), -1.0f, 1.0f);
+    }
+
+    int wheelPowerFromFraction(float fraction)
+    {
+        const float magnitude = fabsf(fraction);
+        if (magnitude < 0.03f)
+        {
+            return 0;
+        }
+        const int power = MOTOR_MIN_POWER + static_cast<int>(magnitude * static_cast<float>(MOTOR_MAX_POWER - MOTOR_MIN_POWER));
+        return (fraction < 0.0f) ? -power : power;
     }
 
     void calibrateJoystickCenter()
@@ -515,33 +570,46 @@ namespace
         const int xValue = analogRead(JOYSTICK_X_PIN);
         const int yValue = analogRead(JOYSTICK_Y_PIN);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
-        const int deltaX = xValue - joystickCenterX;
-        const int deltaY = joystickCenterY - yValue;
 
         if (switchPressed && !menuState.lastSwitchState)
         {
+            stopDriveOutput();
             menuState.motionMode = false;
             menuState.menuNeedsRefresh = true;
             logStateChange("Motion mode exited.");
             return;
         }
 
-        const float magnitude = constrain(sqrtf(static_cast<float>(deltaX * deltaX + deltaY * deltaY)) / 2048.0f, 0.0f, 1.0f);
-        char command = 'X';
+        // Stick position relative to the calibrated centre: x right-positive, y forward-positive.
+        const float x = normalizeAxis(xValue, joystickCenterX);
+        const float y = -normalizeAxis(yValue, joystickCenterY);
+        const float stickMagnitude = sqrtf((x * x) + (y * y));
 
-        if (magnitude > 0.02f)
+        float left = 0.0f;
+        float right = 0.0f;
+
+        if (stickMagnitude > JOYSTICK_MOTION_DEADZONE)
         {
-            if (abs(deltaY) >= abs(deltaX))
+            // Distance from centre (0 at the deadzone edge, 1 at full deflection) sets how hard to drive.
+            const float scale = (fminf(stickMagnitude, 1.0f) - JOYSTICK_MOTION_DEADZONE) / (1.0f - JOYSTICK_MOTION_DEADZONE);
+            const float directionX = x / stickMagnitude;
+            const float directionY = y / stickMagnitude;
+
+            // Arcade mix: forward = y, turn = x. North drives both wheels equally, east spins in place
+            // (left forward, right reverse), and north-east keeps the right wheel still while the left
+            // drives, which turns right more gently than east.
+            left = (directionY + directionX) * scale;
+            right = (directionY - directionX) * scale;
+
+            const float peak = fmaxf(fabsf(left), fabsf(right));
+            if (peak > 1.0f)
             {
-                command = (deltaY > 0) ? 'W' : 'S';
-            }
-            else
-            {
-                command = (deltaX > 0) ? 'D' : 'A';
+                left /= peak;
+                right /= peak;
             }
         }
 
-        sendBluetoothMotionCommand(command);
+        sendDriveCommand(wheelPowerFromFraction(left), wheelPowerFromFraction(right), false);
         menuState.lastSwitchState = switchPressed;
     }
 
@@ -846,6 +914,14 @@ void loop()
     digitalWrite(STATUS_LED, HIGH);
     ensureBluetoothConnection();
 
+    int linkReason = 0;
+    uint32_t linkUpMs = 0;
+    if (controllerBt.takeDisconnectEvent(linkReason, linkUpMs))
+    {
+        logDebug(String("robot link lost after ") + String(linkUpMs / 1000.0f, 1) + " s: " +
+                 BleSerialClient::describeDisconnect(linkReason) + " (reason 0x" + String(linkReason, HEX) + ")");
+    }
+
     if (timeoutOverlayActive)
     {
         if (millis() >= timeoutOverlayUntilMs)
@@ -866,6 +942,7 @@ void loop()
     if (menuState.motionMode && !controllerBt.connected())
     {
         menuState.motionMode = false;
+        motionOutputValid = false;
         menuState.menuNeedsRefresh = true;
         logStateChange("Motion disabled: robot disc");
     }

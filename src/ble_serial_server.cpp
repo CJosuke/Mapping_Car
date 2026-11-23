@@ -4,6 +4,7 @@ void BleSerialServer::ServerCallbacks::onConnect(NimBLEServer *server, NimBLECon
 {
     owner_.connHandle_ = connInfo.getConnHandle();
     owner_.mtu_ = connInfo.getMTU();
+    owner_.connectedAtMs_ = millis();
     owner_.clientConnected_ = true;
     // Ask for a short connection interval; the central may still override it.
     server->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 400);
@@ -12,7 +13,9 @@ void BleSerialServer::ServerCallbacks::onConnect(NimBLEServer *server, NimBLECon
 void BleSerialServer::ServerCallbacks::onDisconnect(NimBLEServer *server, NimBLEConnInfo &connInfo, int reason)
 {
     (void)connInfo;
-    (void)reason;
+    owner_.disconnectReason_ = reason;
+    owner_.sessionMs_ = millis() - owner_.connectedAtMs_;
+    owner_.disconnectPending_ = true;
     owner_.clientConnected_ = false;
     owner_.subscribed_ = false;
     owner_.connHandle_ = BLE_HS_CONN_HANDLE_NONE;
@@ -69,6 +72,45 @@ bool BleSerialServer::begin(const char *deviceName)
 bool BleSerialServer::connected() const
 {
     return clientConnected_ && subscribed_;
+}
+
+bool BleSerialServer::takeDisconnectEvent(int &reason, uint32_t &connectedMs)
+{
+    if (!disconnectPending_)
+    {
+        return false;
+    }
+    reason = disconnectReason_;
+    connectedMs = sessionMs_;
+    disconnectPending_ = false;
+    return true;
+}
+
+// NimBLE reports standard HCI errors as 0x200 + code.
+const char *BleSerialServer::describeDisconnect(int reason)
+{
+    const int code = (reason >= 0x200) ? (reason - 0x200) : reason;
+    switch (code)
+    {
+    case 0x08:
+        return "supervision timeout (link lost: out of range, interference, or the other side stalled or reset)";
+    case 0x13:
+        return "remote user terminated the connection";
+    case 0x14:
+        return "remote terminated: low resources";
+    case 0x15:
+        return "remote terminated: power off";
+    case 0x16:
+        return "local host terminated the connection";
+    case 0x22:
+        return "link layer response timeout";
+    case 0x3D:
+        return "connection terminated: MIC failure";
+    case 0x3E:
+        return "connection failed to be established";
+    default:
+        return "other";
+    }
 }
 
 void BleSerialServer::disconnect()

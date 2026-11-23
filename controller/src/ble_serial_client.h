@@ -29,8 +29,28 @@ public:
     size_t write(const uint8_t *buffer, size_t size) override;
     using Print::write;
 
+    // Returns true once per disconnect, with the raw NimBLE reason and how long the link was up.
+    bool takeDisconnectEvent(int &reason, uint32_t &connectedMs);
+    static const char *describeDisconnect(int reason);
+
 private:
     static constexpr uint16_t kRxSize = 1024;
+
+    class ClientCallbacks : public NimBLEClientCallbacks
+    {
+    public:
+        explicit ClientCallbacks(BleSerialClient &owner) : owner_(owner) {}
+        void onDisconnect(NimBLEClient *client, int reason) override;
+
+    private:
+        BleSerialClient &owner_;
+    };
+
+    ClientCallbacks clientCallbacks_{*this};
+    volatile bool disconnectPending_ = false;
+    volatile int disconnectReason_ = 0;
+    volatile uint32_t connectedAtMs_ = 0;
+    volatile uint32_t sessionMs_ = 0;
 
     void pushRx(const uint8_t *data, size_t length);
     void releaseClient();

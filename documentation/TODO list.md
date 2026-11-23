@@ -82,4 +82,50 @@
   - We were not able to complete pairing in the current setup
   - Controller-to-robot connection needs a dedicated follow-up fix before full end-to-end testing
 
+## Controller UI redesign (AMOS RM)
+
+Goal: turn the controller into a general launcher so features beyond MAPril control can be added later.
+Screen is the 320x240 ST7789 in landscape. Settle the open decisions below first, then build in order.
+
+- [ ] Settle the open UI decisions (defaults in brackets)
+  - Intro text layout: two lines AMOS / RM, or one line AMOS RM [two lines]
+  - Joystick navigation of the 3x2 grid [left/right/up/down move a highlight, button press opens]
+  - Look of the 5 unused squares [dim outlined empty squares]
+  - Content of the MAPril control square [text label, optional simple drawn icon]
+  - How to get back to the square menu from MAPril control [a Back row at the top level of the MAPril menu, or long-press the button]
+  - Colour style [keep black background with cyan accent]
+
+- [ ] Replace the intro screen
+  - Keep the 1.5 s duration, change the text from "MAPril / controller" to "AMOS RM"
+  - Keep the joystick calibration right after the intro (it already runs on the first loop pass)
+
+- [ ] Add a top-level square menu screen
+  - Grid of 3 columns x 2 rows = 6 squares
+  - Layout for 320x240: 28 px header (title and robot link status), squares about 96x96 px, 8 px horizontal gaps, about 6 px vertical gaps
+  - Only the first square is active for now: "MAPril control"; the other five are placeholders
+  - Draw a clear highlight on the selected square and skip or ignore empty squares when navigating
+  - Redraw only the squares that changed to avoid full-screen flicker over SPI
+
+- [ ] Wire the MAPril control square to the existing menu
+  - Selecting the square opens the current Motion / Sounds / Map / Help menu with no change to its logic
+  - Add the agreed way back to the square menu
+  - Make sure motion mode is stopped (stop command sent) when leaving MAPril control
+
+- [ ] Structure the code for future features
+  - Add a screen-state enum (intro, square menu, MAPril control) instead of the current implicit flags
+  - Add a small feature table (name, colour, enter handler) so a new square is one entry
+  - Keep drawing helpers (drawRow, drawCentered) shared between screens
+
+- [ ] Validate the UI on hardware
+  - Intro, calibration, square menu, entering and leaving MAPril control
+  - Joystick navigation feels stable with no ghost moves or double presses
+
+## Controller to robot link
+
+- [ ] Investigate the BLE disconnect after a few seconds of motion control
+  - Check the robot USB serial monitor for a reboot (Reset reason BROWNOUT or POWERON) at the moment of the drop
+  - Repeat with the wheels lifted off the ground to separate a power problem from a link problem
+  - If it is power: add bulk capacitors on the motor and ESP32 supplies, or give the ESP32 its own regulator
+  - Optionally add motor soft-start and log the BLE disconnect reason on both ends
+
 > Add any future work requests to this file as needed.
