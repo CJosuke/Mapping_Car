@@ -41,6 +41,9 @@ def parse_args():
     parser.add_argument("--scan-timeout", type=float, default=10.0, help="Seconds to scan for the robot")
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR, help="Directory where the logger writes the session and map files")
     parser.add_argument("--data-prefix", default="MD", help="Prefix used for generated capture names (example: MD_11-15-26_001)")
+    # Legacy flags from the Bluetooth Classic serial logger. Accepted and ignored so old commands still run.
+    parser.add_argument("--port", help=argparse.SUPPRESS)
+    parser.add_argument("--baud", help=argparse.SUPPRESS)
     return parser.parse_args()
 
 
@@ -145,12 +148,17 @@ async def find_robot(args):
     return await BleakScanner.find_device_by_filter(matches, timeout=args.scan_timeout)
 
 
-async def run(args, run_dir: Path, session_file: Path, dump_file: Path):
+async def run(args):
     device = await find_robot(args)
     if device is None:
-        print(f"Could not find '{args.name}'. Make sure the robot is powered on and not already connected to another device.")
+        print(f"Could not find '{args.name}'. Make sure the robot is powered on and not already connected to another device (such as the handheld controller).")
         print("On macOS, also allow Bluetooth for your terminal app in System Settings > Privacy & Security > Bluetooth.")
         return 1
+
+    # Only create the run folder once the robot is found, so failed attempts leave nothing behind.
+    log_dir = ensure_log_dir(args.log_dir)
+    run_dir, session_file, dump_file = create_run_bundle(log_dir, args.data_prefix)
+    print(f"Session log: {session_file}")
 
     loop = asyncio.get_running_loop()
     disconnected = asyncio.Event()
@@ -216,18 +224,19 @@ async def run(args, run_dir: Path, session_file: Path, dump_file: Path):
 
 def main():
     args = parse_args()
-    log_dir = ensure_log_dir(args.log_dir)
-    run_dir, session_file, dump_file = create_run_bundle(log_dir, args.data_prefix)
+    if args.port or args.baud:
+        print("Note: --port and --baud are ignored; the logger now connects over BLE by name (--name).")
 
-    print(f"Session log: {session_file}")
     print_help()
 
     try:
-        code = asyncio.run(run(args, run_dir, session_file, dump_file))
+        code = asyncio.run(run(args))
     except KeyboardInterrupt:
         code = 0
     except Exception as exc:  # bleak raises platform-specific errors
         print(f"\nBLE error: {exc}")
+        if "turned off" in str(exc).lower() or "not authorized" in str(exc).lower() or "permission" in str(exc).lower():
+            print("Turn Bluetooth on, and allow your terminal app under System Settings > Privacy & Security > Bluetooth.")
         code = 1
 
     print("\nBLE logger closed.")

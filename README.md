@@ -50,7 +50,7 @@ For the detailed wiring reference, see [documentation/WIRING.md](documentation/W
 - IMU pose and heading tracking
 - TF-Luna distance sampling
 - Lidar stepper sweep logic
-- Bluetooth serial and USB serial command input
+- BLE and USB serial command input
 - Map session recording and CSV export
 - Real-time robot telemetry toggles
 - Host-side map visualization and graph generation
@@ -81,41 +81,23 @@ cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
 ```
 
-## Bluetooth workflow
+## BLE workflow
 
-The robot advertises itself as `MAPril_Robot`.
+The robot advertises itself over BLE (Nordic UART service) as `MAPril_Robot`. There is no pairing and no `blueutil` step: the logger scans for that name and connects. Only one device can be connected at a time, so close the logger before using the handheld controller.
 
-Connect from macOS:
-
-```bash
-blueutil --connect "MAPril_Robot"
-```
-
-Disconnect:
-
-```bash
-blueutil --disconnect "MAPril_Robot"
-```
+On macOS, turn Bluetooth on and allow your terminal app under System Settings > Privacy & Security > Bluetooth.
 
 Start the host logger:
 
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py
 ```
 
-Start a terminal screen session for raw serial debugging:
+Options: `--name MAPril_Robot`, `--address <ble-address>` to skip scanning, `--scan-timeout 10`.
 
-```bash
-screen /dev/cu.MAPril_Robot 115200
-```
-
-To exit screen:
-
-```bash
-Ctrl-A, then Ctrl-D
-```
+For raw USB serial debugging use the monitor from the section above (`pio device monitor -b 115200`).
 
 ## Robot command set
 
@@ -144,8 +126,7 @@ Typical workflow for a mapping session:
 ```bash
 cd /Users/arthurmahu/Development/Mapping_Car
 source .venv/bin/activate
-blueutil --connect "MAPril_Robot"
-python scripts/bluetooth_map_logger.py --port /dev/cu.MAPril_Robot --baud 115200
+python scripts/bluetooth_map_logger.py
 ```
 
 Then issue movement and mapping commands from the terminal or controller, and dump the saved map data using `P` / `R` as needed. Data is collected into the `bluetooth_logs/` directory and can be visualized with the plotting script.
