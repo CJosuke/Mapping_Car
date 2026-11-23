@@ -22,7 +22,15 @@ namespace
     constexpr int MOTOR_MIN_POWER = 120;
     constexpr int MOTOR_MAX_POWER = 170;
     constexpr int POWER_SEND_STEP = 4;
-    constexpr uint8_t MENU_ITEMS = 4;
+    constexpr uint8_t MENU_ITEMS = 6;
+
+    // Row positions in the MAPril control menu.
+    constexpr uint8_t MENU_MOTION = 0;
+    constexpr uint8_t MENU_AUTONOMOUS = 1;
+    constexpr uint8_t MENU_SOUNDS = 2;
+    constexpr uint8_t MENU_MAP = 3;
+    constexpr uint8_t MENU_HELP = 4;
+    constexpr uint8_t MENU_BACK = 5;
     static int joystickCenterX = JOYSTICK_CENTER;
     static int joystickCenterY = JOYSTICK_CENTER;
     static bool joystickCalibrated = false;
@@ -82,9 +90,63 @@ namespace
 
     const char *menuNames[MENU_ITEMS] = {
         "Motion",
+        "Autonomous",
         "Sounds",
         "Map",
-        "Help"};
+        "Help",
+        "Back"};
+
+    // Top-level screens. Home is the AMOS RM square menu; MaprilControl is the existing
+    // Motion / Sounds / Map / Help menu.
+    enum class Screen : uint8_t
+    {
+        Home,
+        MaprilControl,
+        AutonomousSetup,
+        AutonomousRunning
+    };
+    Screen currentScreen = Screen::Home;
+
+    // Autonomous mode state. The robot is told "@auto,<metres>" to start and "@auto,stop" to end; it
+    // reports progress as "[AUTO ...]" lines and "AUTO_DRIVE_*" when the run ends.
+    constexpr int AUTO_MIN_METERS = 1;
+    constexpr int AUTO_MAX_METERS = 10;
+    int autoDistanceMeters = 5;
+    uint8_t autoSetupRow = 0; // 0 distance, 1 start, 2 exit
+    String autoNotice;
+    String autoStatusText;
+    bool autoStatusDirty = false;
+    bool autoStopping = false;
+    uint32_t autoRunStartedMs = 0;
+    uint32_t autoLastRedrawMs = 0;
+
+    // Home grid: 3 columns x 2 rows. Add a feature by filling the next slot and handling it in
+    // openHomeTile(). Empty slots are drawn as dim outlines and are skipped when navigating.
+    constexpr uint8_t HOME_COLUMNS = 3;
+    constexpr uint8_t HOME_ROWS = 2;
+    constexpr uint8_t HOME_TILES = HOME_COLUMNS * HOME_ROWS;
+    constexpr int16_t TILE_SIZE = 96;
+    constexpr int16_t TILE_GAP = 8;
+    constexpr int16_t GRID_X = 8;
+    constexpr int16_t GRID_Y = 36;
+    constexpr uint16_t TILE_OUTLINE_COLOR = 0x4208; // dark grey
+
+    struct HomeTile
+    {
+        const char *line1;
+        const char *line2;
+        uint16_t color;
+        bool active;
+    };
+
+    const HomeTile homeTiles[HOME_TILES] = {
+        {"MAPril", "control", ST77XX_CYAN, true},
+        {"", "", 0, false},
+        {"", "", 0, false},
+        {"", "", 0, false},
+        {"", "", 0, false},
+        {"", "", 0, false}};
+    uint8_t homeSelected = 0;
 
     constexpr uint8_t SOUND_ITEMS = 7;
     constexpr uint8_t SOUND_MENU_ITEMS = SOUND_ITEMS + 1;
@@ -190,6 +252,146 @@ namespace
         display.print(text);
     }
 
+    void finishAutonomous(const String &message)
+    {
+        autoNotice = message;
+        autoStopping = false;
+        autoSetupRow = 0;
+        currentScreen = Screen::AutonomousSetup;
+        menuState.menuNeedsRefresh = true;
+        logStateChange(String("Autonomous finished: ") + message);
+    }
+
+    void drawCenteredIn(int16_t x, int16_t width, int16_t cy, const char *text, uint8_t size, uint16_t color)
+    {
+        int16_t x1, y1;
+        uint16_t w, h;
+        display.setTextSize(size);
+        display.setTextColor(color);
+        display.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+        display.setCursor(x + (width - static_cast<int16_t>(w)) / 2 - x1, cy - static_cast<int16_t>(h) / 2 - y1);
+        display.print(text);
+    }
+
+    void drawHeader(const char *title)
+    {
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_CYAN);
+        display.setCursor(8, 8);
+        display.print(title);
+
+        const char *statusText = robotConnectionStatusText();
+        const uint16_t statusColor = controllerBt.connected() ? ST77XX_GREEN : (bluetoothPending ? ST77XX_YELLOW : ST77XX_RED);
+        display.setTextColor(statusColor);
+        display.setCursor(display.width() - 12 * 8, 8);
+        display.print("R: ");
+        display.print(statusText);
+
+        display.drawFastHLine(0, 30, display.width(), ST77XX_WHITE);
+    }
+
+    void renderHomeScreen()
+    {
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader("AMOS RM");
+
+        for (uint8_t index = 0; index < HOME_TILES; ++index)
+        {
+            const int16_t x = GRID_X + ((index % HOME_COLUMNS) * (TILE_SIZE + TILE_GAP));
+            const int16_t y = GRID_Y + ((index / HOME_COLUMNS) * (TILE_SIZE + TILE_GAP));
+            const HomeTile &tile = homeTiles[index];
+
+            if (tile.active)
+            {
+                display.fillRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, tile.color);
+                drawCenteredIn(x, TILE_SIZE, y + 36, tile.line1, 2, ST77XX_BLACK);
+                drawCenteredIn(x, TILE_SIZE, y + 62, tile.line2, 2, ST77XX_BLACK);
+
+                if (index == homeSelected)
+                {
+                    for (int16_t inset = 1; inset <= 3; ++inset)
+                    {
+                        display.drawRoundRect(x - inset, y - inset, TILE_SIZE + (2 * inset), TILE_SIZE + (2 * inset), 8 + inset, ST77XX_WHITE);
+                    }
+                }
+            }
+            else
+            {
+                display.drawRoundRect(x, y, TILE_SIZE, TILE_SIZE, 8, TILE_OUTLINE_COLOR);
+            }
+        }
+    }
+
+    void renderAutonomousSetup()
+    {
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader("Autonomous");
+
+        const bool distanceSelected = (autoSetupRow == 0);
+        display.fillRect(0, 38, display.width(), 82, distanceSelected ? ST77XX_CYAN : ST77XX_BLACK);
+        display.setTextSize(2);
+        display.setTextColor(distanceSelected ? ST77XX_BLACK : ST77XX_WHITE);
+        display.setCursor(12, 44);
+        display.print("Distance (1-10 m)");
+        display.setTextSize(5);
+        display.setCursor(12, 70);
+        display.print(autoDistanceMeters);
+        display.print(" m");
+        if (distanceSelected)
+        {
+            display.setTextSize(3);
+            display.setCursor(display.width() - 72, 82);
+            display.print("< >");
+        }
+
+        drawRow(128, 40, 3, "Start session", autoSetupRow == 1);
+        drawRow(172, 40, 3, "Exit", autoSetupRow == 2);
+
+        if (autoNotice.length() > 0)
+        {
+            display.setTextSize(2);
+            display.setTextColor(ST77XX_YELLOW);
+            display.setCursor(8, 218);
+            display.print(autoNotice.substring(0, 26));
+        }
+    }
+
+    // Redraws only the changing part of the running screen (elapsed time and robot action).
+    void renderAutonomousRunningStatus()
+    {
+        display.fillRect(0, 76, display.width(), 92, ST77XX_BLACK);
+
+        display.setTextSize(3);
+        display.setTextColor(ST77XX_WHITE);
+        display.setCursor(12, 80);
+        display.print("Time: ");
+        display.print((millis() - autoRunStartedMs) / 1000U);
+        display.print(" s");
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_GREEN);
+        display.setCursor(12, 116);
+        display.print(autoStatusText.substring(0, 26));
+        display.setCursor(12, 136);
+        display.print(autoStatusText.substring(26, 52));
+    }
+
+    void renderAutonomousRunning()
+    {
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader("Autonomous");
+
+        display.setTextSize(3);
+        display.setTextColor(ST77XX_YELLOW);
+        display.setCursor(12, 44);
+        display.print("Target: ");
+        display.print(autoDistanceMeters);
+        display.print(" m");
+
+        renderAutonomousRunningStatus();
+        drawRow(176, 48, 3, autoStopping ? "Stopping..." : "Stop", true);
+    }
+
     void renderDisplayMenu()
     {
         refreshMapMenuLabels();
@@ -207,41 +409,48 @@ namespace
             return;
         }
 
-        display.fillScreen(ST77XX_BLACK);
+        if (currentScreen == Screen::Home)
+        {
+            renderHomeScreen();
+            return;
+        }
 
-        display.setTextSize(2);
-        display.setTextColor(ST77XX_CYAN);
-        display.setCursor(8, 8);
-        display.print("MAPril");
+        if (currentScreen == Screen::AutonomousSetup)
+        {
+            renderAutonomousSetup();
+            return;
+        }
+
+        if (currentScreen == Screen::AutonomousRunning)
+        {
+            renderAutonomousRunning();
+            return;
+        }
+
+        display.fillScreen(ST77XX_BLACK);
+        drawHeader("MAPril");
 
         const char *statusText = robotConnectionStatusText();
-        const uint16_t statusColor = controllerBt.connected() ? ST77XX_GREEN : (bluetoothPending ? ST77XX_YELLOW : ST77XX_RED);
-        display.setTextColor(statusColor);
-        display.setCursor(display.width() - 12 * 8, 8);
-        display.print("R: ");
-        display.print(statusText);
-
-        display.drawFastHLine(0, 30, display.width(), ST77XX_WHITE);
 
         const bool submenuActive = menuState.soundMode || menuState.helpMode || menuState.mapMode;
 
         if (!submenuActive)
         {
             const int16_t menuStartY = 40;
-            const int16_t itemHeight = 44;
+            const int16_t itemHeight = 32;
 
             for (uint8_t index = 0; index < MENU_ITEMS; ++index)
             {
                 String label = menuNames[index];
-                if ((index == 0 && menuState.motionMode) || (index == 1 && menuState.soundMode) ||
-                    (index == 2 && menuState.mapMode) || (index == 3 && menuState.helpMode))
+                if ((index == MENU_MOTION && menuState.motionMode) || (index == MENU_SOUNDS && menuState.soundMode) ||
+                    (index == MENU_MAP && menuState.mapMode) || (index == MENU_HELP && menuState.helpMode))
                 {
                     label += " *";
                 }
                 drawRow(menuStartY + (index * itemHeight), itemHeight - 4, 3, label, index == menuState.selectedIndex);
             }
         }
-        else if (menuState.soundMode && menuState.selectedIndex == 1)
+        else if (menuState.soundMode && menuState.selectedIndex == MENU_SOUNDS)
         {
             display.setTextSize(2);
             display.setTextColor(ST77XX_YELLOW);
@@ -255,7 +464,7 @@ namespace
 
             drawRow(180, 40, 3, "Exit", menuState.soundExitSelected);
         }
-        else if (menuState.helpMode && menuState.selectedIndex == 3)
+        else if (menuState.helpMode && menuState.selectedIndex == MENU_HELP)
         {
             const char *connectAction = controllerBt.connected() ? "Disc" : "Con";
             const int16_t rows[HELP_MENU_ITEMS] = {50, 105, 160};
@@ -278,7 +487,7 @@ namespace
                 drawRow(rows[index], 46, 3, label, index == menuState.helpIndex);
             }
         }
-        else if (menuState.mapMode && menuState.selectedIndex == 2)
+        else if (menuState.mapMode && menuState.selectedIndex == MENU_MAP)
         {
             const int16_t rows[MAP_MENU_ITEMS] = {44, 94, 144};
 
@@ -326,14 +535,14 @@ namespace
             {
                 Serial.print(" [ACTIVE]");
             }
-            if (index == 1 && menuState.soundMode)
+            if (index == MENU_SOUNDS && menuState.soundMode)
             {
                 Serial.print(" [ACTIVE]");
             }
             Serial.println(selected ? " <" : "");
         }
 
-        if (menuState.soundMode && menuState.selectedIndex == 1)
+        if (menuState.soundMode && menuState.selectedIndex == MENU_SOUNDS)
         {
             Serial.println("--- Sounds ---");
             for (uint8_t index = 0; index < SOUND_ITEMS; ++index)
@@ -349,7 +558,7 @@ namespace
             Serial.println("---------------");
         }
 
-        if (menuState.helpMode && menuState.selectedIndex == 3)
+        if (menuState.helpMode && menuState.selectedIndex == MENU_HELP)
         {
             Serial.println("--- Help ---");
             for (uint8_t index = 0; index < HELP_MENU_ITEMS; ++index)
@@ -373,7 +582,7 @@ namespace
             Serial.println("------------");
         }
 
-        if (menuState.mapMode && menuState.selectedIndex == 2)
+        if (menuState.mapMode && menuState.selectedIndex == MENU_MAP)
         {
             Serial.println("--- Map ---");
             for (uint8_t index = 0; index < MAP_MENU_ITEMS; ++index)
@@ -446,6 +655,7 @@ namespace
         {
             lastBluetoothConnected = connected;
             bluetoothPending = false;
+            menuState.lidarStepperEnabled = false;
             menuState.menuNeedsRefresh = true;
 
             if (connected)
@@ -481,6 +691,67 @@ namespace
 
     // Sends "#<left>,<right>\n" (each -255..255, negative = reverse). Only sent when a wheel changes
     // by at least POWER_SEND_STEP or the robot flips between stopped and moving.
+    // Reads lines the robot sends back. "[LIDAR] sweep complete" resets the Stepper toggle, because a
+    // sweep ends by itself and the toggle would otherwise say ON while the lidar is already still.
+    void drainRobotMessages()
+    {
+        static String line;
+        while (controllerBt.available() > 0)
+        {
+            const char c = static_cast<char>(controllerBt.read());
+            if (c == '\r')
+            {
+                continue;
+            }
+            if (c != '\n')
+            {
+                if (line.length() < 120)
+                {
+                    line += c;
+                }
+                continue;
+            }
+
+            if (line.indexOf("[LIDAR] sweep complete") >= 0)
+            {
+                if (menuState.lidarStepperEnabled)
+                {
+                    menuState.lidarStepperEnabled = false;
+                    menuState.menuNeedsRefresh = true;
+                    logStateChange("Lidar sweep finished.");
+                }
+            }
+            else if (line.startsWith("[AUTO"))
+            {
+                if (currentScreen == Screen::AutonomousRunning)
+                {
+                    const int close = line.indexOf("] ");
+                    autoStatusText = (close >= 0) ? line.substring(close + 2) : line;
+                    autoStatusDirty = true;
+                }
+            }
+            else if (line.startsWith("AUTO_DRIVE_"))
+            {
+                if (currentScreen == Screen::AutonomousRunning)
+                {
+                    finishAutonomous(line.indexOf("GOAL") >= 0 ? "Goal reached" : "Run ended");
+                }
+            }
+            else if (line.indexOf("Autonomous drive is not running") >= 0)
+            {
+                if (currentScreen == Screen::AutonomousRunning)
+                {
+                    finishAutonomous("Robot was not running");
+                }
+            }
+            else if (menuState.liveTelemetryEnabled && line.startsWith("IMU"))
+            {
+                liveTelemetryText = line;
+            }
+            line = "";
+        }
+    }
+
     void sendDriveCommand(int left, int right, bool force)
     {
         if (!controllerBt.connected())
@@ -803,25 +1074,136 @@ namespace
         menuState.lastSwitchState = switchPressed;
     }
 
+    // "@auto,<metres>" starts an autonomous run on the robot; "@auto,stop" ends it.
+    void sendAutoCommand(const char *argument)
+    {
+        char buffer[24];
+        const int length = snprintf(buffer, sizeof(buffer), "@auto,%s\n", argument);
+        controllerBt.write(reinterpret_cast<const uint8_t *>(buffer), static_cast<size_t>(length));
+    }
+
+    void openAutonomousSetup()
+    {
+        autoSetupRow = 0;
+        autoNotice = "";
+        currentScreen = Screen::AutonomousSetup;
+        menuState.menuNeedsRefresh = true;
+        logStateChange("Autonomous setup opened.");
+    }
+
+    void startAutonomousFromController()
+    {
+        if (!controllerBt.connected())
+        {
+            autoNotice = "Robot not connected";
+            menuState.menuNeedsRefresh = true;
+            return;
+        }
+
+        char argument[8];
+        snprintf(argument, sizeof(argument), "%d", autoDistanceMeters);
+        sendAutoCommand(argument);
+
+        autoStatusText = "Starting...";
+        autoStopping = false;
+        autoStatusDirty = false;
+        autoRunStartedMs = millis();
+        autoLastRedrawMs = millis();
+        currentScreen = Screen::AutonomousRunning;
+        menuState.menuNeedsRefresh = true;
+        logStateChange(String("Autonomous start requested: ") + autoDistanceMeters + " m");
+    }
+
+    void updateAutonomousSetupFromJoystick()
+    {
+        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(yDelta) > JOYSTICK_DEADZONE && abs(yDelta) >= abs(xDelta))
+        {
+            // raw Y below centre = stick pushed up
+            const int nextRow = static_cast<int>(autoSetupRow) + ((yDelta < 0) ? -1 : 1);
+            autoSetupRow = static_cast<uint8_t>(constrain(nextRow, 0, 2));
+            autoNotice = "";
+            menuState.menuNeedsRefresh = true;
+            delay(200);
+        }
+        else if (abs(xDelta) > JOYSTICK_DEADZONE && autoSetupRow == 0)
+        {
+            autoDistanceMeters = constrain(autoDistanceMeters + ((xDelta > 0) ? 1 : -1), AUTO_MIN_METERS, AUTO_MAX_METERS);
+            menuState.menuNeedsRefresh = true;
+            delay(180);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            if (autoSetupRow == 1)
+            {
+                startAutonomousFromController();
+            }
+            else if (autoSetupRow == 2)
+            {
+                currentScreen = Screen::MaprilControl;
+                menuState.menuNeedsRefresh = true;
+                logStateChange("Autonomous setup closed.");
+            }
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
+    void updateAutonomousRunningFromJoystick()
+    {
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (!controllerBt.connected())
+        {
+            finishAutonomous("Robot link lost");
+            menuState.lastSwitchState = switchPressed;
+            return;
+        }
+
+        if (switchPressed && !menuState.lastSwitchState && !autoStopping)
+        {
+            sendAutoCommand("stop");
+            autoStopping = true;
+            autoStatusText = "Stopping, map data follows";
+            menuState.menuNeedsRefresh = true; // redraw the Stop label
+        }
+
+        if (autoStatusDirty || (millis() - autoLastRedrawMs) >= 1000U)
+        {
+            if (!menuState.menuNeedsRefresh)
+            {
+                renderAutonomousRunningStatus();
+            }
+            autoStatusDirty = false;
+            autoLastRedrawMs = millis();
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
     void updateMenuFromJoystick()
     {
         const int yValue = analogRead(JOYSTICK_Y_PIN);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
         const int yDelta = yValue - joystickCenterY;
 
-        if (menuState.selectedIndex == 1 && menuState.soundMode)
+        if (menuState.selectedIndex == MENU_SOUNDS && menuState.soundMode)
         {
             updateSoundMenuFromJoystick();
             return;
         }
 
-        if (menuState.selectedIndex == 2 && menuState.mapMode)
+        if (menuState.selectedIndex == MENU_MAP && menuState.mapMode)
         {
             updateMapMenuFromJoystick();
             return;
         }
 
-        if (menuState.selectedIndex == 3 && menuState.helpMode)
+        if (menuState.selectedIndex == MENU_HELP && menuState.helpMode)
         {
             updateHelpMenuFromJoystick();
             return;
@@ -855,25 +1237,106 @@ namespace
                     logStateChange(menuState.motionMode ? "Motion mode enabled." : "Motion mode disabled.");
                 }
             }
-            else if (menuState.selectedIndex == 1)
+            else if (menuState.selectedIndex == MENU_AUTONOMOUS)
+            {
+                openAutonomousSetup();
+            }
+            else if (menuState.selectedIndex == MENU_SOUNDS)
             {
                 menuState.soundMode = !menuState.soundMode;
                 logStateChange(menuState.soundMode ? "Sound menu enabled." : "Sound menu closed.");
             }
-            else if (menuState.selectedIndex == 2)
+            else if (menuState.selectedIndex == MENU_MAP)
             {
                 menuState.mapMode = !menuState.mapMode;
                 logStateChange(menuState.mapMode ? "Map menu enabled." : "Map menu closed.");
             }
-            else if (menuState.selectedIndex == 3)
+            else if (menuState.selectedIndex == MENU_HELP)
             {
                 menuState.helpMode = !menuState.helpMode;
                 logStateChange(menuState.helpMode ? "Help menu enabled." : "Help menu closed.");
+            }
+            else if (menuState.selectedIndex == MENU_BACK)
+            {
+                currentScreen = Screen::Home;
+                logStateChange("Back to the AMOS RM home menu.");
             }
             else
             {
                 logStateChange(String("Selected: ") + menuNames[menuState.selectedIndex]);
             }
+            menuState.menuNeedsRefresh = true;
+        }
+
+        menuState.lastSwitchState = switchPressed;
+    }
+
+    // Moves the home highlight in the pressed direction to the next active tile (empty tiles are
+    // skipped; it stays put at the edge of the grid).
+    void moveHomeSelection(int dx, int dy)
+    {
+        int column = homeSelected % HOME_COLUMNS;
+        int row = homeSelected / HOME_COLUMNS;
+
+        for (int step = 0; step < HOME_TILES; ++step)
+        {
+            column += dx;
+            row += dy;
+            if (column < 0 || column >= HOME_COLUMNS || row < 0 || row >= HOME_ROWS)
+            {
+                return;
+            }
+
+            const uint8_t candidate = static_cast<uint8_t>((row * HOME_COLUMNS) + column);
+            if (homeTiles[candidate].active)
+            {
+                homeSelected = candidate;
+                return;
+            }
+        }
+    }
+
+    void openHomeTile(uint8_t index)
+    {
+        if (index == 0)
+        {
+            currentScreen = Screen::MaprilControl;
+            returnToMainMenu();
+            logStateChange("MAPril control opened.");
+        }
+    }
+
+    void updateHomeFromJoystick()
+    {
+        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        int dx = 0;
+        int dy = 0;
+        if (abs(xDelta) > JOYSTICK_DEADZONE && abs(xDelta) >= abs(yDelta))
+        {
+            dx = (xDelta > 0) ? 1 : -1;
+        }
+        else if (abs(yDelta) > JOYSTICK_DEADZONE)
+        {
+            dy = (yDelta < 0) ? -1 : 1; // raw Y below centre = stick pushed up
+        }
+
+        if (dx != 0 || dy != 0)
+        {
+            const uint8_t before = homeSelected;
+            moveHomeSelection(dx, dy);
+            if (homeSelected != before)
+            {
+                menuState.menuNeedsRefresh = true;
+            }
+            delay(200);
+        }
+
+        if (switchPressed && !menuState.lastSwitchState)
+        {
+            openHomeTile(homeSelected);
             menuState.menuNeedsRefresh = true;
         }
 
@@ -897,9 +1360,13 @@ void setup()
     Serial.println("[CTRL] ST7789 display ready.");
 
     display.fillScreen(ST77XX_BLACK);
-    drawCentered("MAPril", 5, ST77XX_CYAN, display.height() / 2 - 20);
-    drawCentered("controller", 4, ST77XX_WHITE, display.height() / 2 + 25);
+    drawCentered("AMOS", 6, ST77XX_CYAN, display.height() / 2 - 38);
+    drawCentered("RM", 6, ST77XX_WHITE, display.height() / 2 + 38);
     delay(1500);
+
+    // Calibrate the joystick centre before the home menu appears; keep the stick untouched.
+    drawCentered("keep stick centred", 2, ST77XX_YELLOW, display.height() - 20);
+    calibrateJoystickCenter();
 
     controllerBt.begin("MAPril_Controller");
     logDebug("Controller boot completed.");
@@ -913,6 +1380,7 @@ void loop()
     calibrateJoystickCenter();
     digitalWrite(STATUS_LED, HIGH);
     ensureBluetoothConnection();
+    drainRobotMessages();
 
     int linkReason = 0;
     uint32_t linkUpMs = 0;
@@ -947,7 +1415,19 @@ void loop()
         logStateChange("Motion disabled: robot disc");
     }
 
-    if (menuState.motionMode && menuState.selectedIndex == 0)
+    if (currentScreen == Screen::Home)
+    {
+        updateHomeFromJoystick();
+    }
+    else if (currentScreen == Screen::AutonomousSetup)
+    {
+        updateAutonomousSetupFromJoystick();
+    }
+    else if (currentScreen == Screen::AutonomousRunning)
+    {
+        updateAutonomousRunningFromJoystick();
+    }
+    else if (menuState.motionMode && menuState.selectedIndex == MENU_MOTION)
     {
         updateMotionModeFromJoystick();
     }
@@ -958,7 +1438,10 @@ void loop()
 
     if (menuState.menuNeedsRefresh)
     {
-        printMenu();
+        if (currentScreen == Screen::MaprilControl)
+        {
+            printMenu();
+        }
         renderDisplayMenu();
         menuState.menuNeedsRefresh = false;
     }

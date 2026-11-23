@@ -59,6 +59,7 @@ namespace
     bool autonomousObstacleScanActive = false;
     bool autonomousInitialScanDone = false;
     bool nextLidarSweepClockwise = true;
+    bool manualLidarSweepActive = false;
 
     // One 360 pass is binned into kScanBins sectors (bin kScanBins/2 is straight ahead).
     // Angles are robot-relative, counter-clockwise positive. Positive sweep steps are
@@ -811,6 +812,11 @@ namespace
         Serial.print("Autonomous map points captured: ");
         Serial.println(mapper.pointCount());
         setCheckpoint(15);
+        // Tell a connected controller the run is over before the (slow) map dump starts.
+        if (serialBt.connected())
+        {
+            serialBt.println(goalReached ? "AUTO_DRIVE_GOAL_REACHED" : "AUTO_DRIVE_STOPPED");
+        }
         logEvent(String("[AUTO] Sending ") + mapper.pointCount() + " map points. " + heapSummary());
         sendMapDataOverBluetooth(serialBt, mapper);
         setCheckpoint(16);
@@ -824,11 +830,6 @@ namespace
             Serial.println("Autonomous drive stopped: timeout or manual stop.");
         }
         Serial.println("Map data sent over Bluetooth.");
-
-        if (serialBt.connected())
-        {
-            serialBt.println(goalReached ? "AUTO_DRIVE_GOAL_REACHED" : "AUTO_DRIVE_STOPPED");
-        }
     }
 
     void executeMovement(RobotCommand command)
@@ -1004,10 +1005,17 @@ namespace
         case RobotCommand::STEPPER_START:
             if (!lidar_scan_motor::isRunning())
             {
+                // One 360 degree pass, alternating direction every time. The remembered direction is
+                // shared with the autonomous obstacle scan.
+                const bool clockwise = nextLidarSweepClockwise;
+                nextLidarSweepClockwise = !nextLidarSweepClockwise;
                 lidarStepCounterLocal = 0;
-                lidar_scan_motor::startSweep360();
+                lidar_scan_motor::startSweep360(clockwise ? 1 : -1);
+                manualLidarSweepActive = true;
                 lidarStepperEnabled = true;
-                reply.println("Lidar stepper sweep started: continuous 360° forward and reverse sweep.");
+                reply.print("Lidar sweep started: one 360 degree pass ");
+                reply.print(clockwise ? "clockwise" : "counterclockwise");
+                reply.println("; the next sweep goes the other way.");
             }
             else
             {
@@ -1019,6 +1027,7 @@ namespace
             if (lidar_scan_motor::isRunning())
             {
                 lidar_scan_motor::stop();
+                manualLidarSweepActive = false;
                 lidarStepperEnabled = false;
                 reply.println("Lidar stepper stopped.");
             }
@@ -1102,41 +1111,118 @@ namespace
         }
     }
 
+    // "@auto,<metres>" starts an autonomous run (1 to 10 m); "@auto,stop" ends it and dumps the map.
+    void processAutoCommand(const String &rawText, Stream &reply)
+    {
+        String text = rawText;
+        text.trim();
+        text.toLowerCase();
+        if (!text.startsWith("auto,"))
+        {
+            reply.println("Unknown @ command.");
+            return;
+        }
+
+        const String argument = text.substring(5);
+        if (argument == "stop")
+        {
+            if (autonomousDriveRunning)
+            {
+                stopAutonomousDrive(false);
+            }
+            else
+            {
+                reply.println("Autonomous drive is not running.");
+            }
+            return;
+        }
+
+        const float meters = argument.toFloat();
+        if (meters < 1.0f || meters > 10.0f)
+        {
+            reply.println("Autonomous distance must be 1 to 10 m.");
+            return;
+        }
+        if (autonomousDriveRunning)
+        {
+            reply.println("Autonomous drive already running.");
+            return;
+        }
+
+        startAutonomousDrive(meters);
+        reply.print("Autonomous drive started: target ");
+        reply.print(meters, 1);
+        reply.println(" m");
+    }
+
+    // A '#', '!' or '@' line can arrive in several pieces, so the partly received line is kept between
+    // loop passes and only acted on when its newline arrives. Without this, leftover digits and
+    // letters would be read as single-key commands (for example '0' disconnects Bluetooth).
+    struct LineInputState
+    {
+        char prefix = 0;
+        String buffer;
+        uint32_t startedMs = 0;
+    };
+
+    LineInputState &inputStateFor(Stream &input)
+    {
+        static LineInputState serialState;
+        static LineInputState bleState;
+        return (&input == &Serial) ? serialState : bleState;
+    }
+
+    void dispatchLine(char prefix, const String &text, Stream &reply)
+    {
+        if (prefix == '#')
+        {
+            processDriveCommand(text);
+        }
+        else if (prefix == '!')
+        {
+            processTextCommand(text, reply);
+        }
+        else if (prefix == '@')
+        {
+            processAutoCommand(text, reply);
+        }
+    }
+
     void serviceInput(Stream &input, Stream &reply)
     {
+        LineInputState &state = inputStateFor(input);
+
+        // Drop a line whose newline never arrived so it cannot swallow later commands.
+        if (state.prefix != 0 && (millis() - state.startedMs) > 500U)
+        {
+            state.prefix = 0;
+            state.buffer = "";
+        }
+
         while (input.available() > 0)
         {
             const char c = static_cast<char>(input.read());
 
-            if (c == '#')
+            if (state.prefix != 0)
             {
-                String driveBuffer;
-                while (input.available() > 0)
+                if (c == '\n' || c == '\r' || c == ';')
                 {
-                    const char next = static_cast<char>(input.read());
-                    if (next == '\n' || next == '\r' || next == ';')
-                    {
-                        break;
-                    }
-                    driveBuffer += next;
+                    dispatchLine(state.prefix, state.buffer, reply);
+                    state.prefix = 0;
+                    state.buffer = "";
                 }
-                processDriveCommand(driveBuffer);
+                else if (state.buffer.length() < 48)
+                {
+                    state.buffer += c;
+                }
                 continue;
             }
 
-            if (c == '!')
+            if (c == '#' || c == '!' || c == '@')
             {
-                String textBuffer;
-                while (input.available() > 0)
-                {
-                    const char next = static_cast<char>(input.read());
-                    if (next == '\n' || next == '\r' || next == ';')
-                    {
-                        break;
-                    }
-                    textBuffer += next;
-                }
-                processTextCommand(textBuffer, reply);
+                state.prefix = c;
+                state.buffer = "";
+                state.startedMs = millis();
                 continue;
             }
 
@@ -1225,6 +1311,14 @@ void loop()
         updateImuMotionScore();
     }
     lidar_scan_motor::update();
+
+    // A manual sweep stops itself after one full turn; tell the client so its Stepper state resets.
+    if (manualLidarSweepActive && !lidar_scan_motor::isRunning())
+    {
+        manualLidarSweepActive = false;
+        serialBt.println("[LIDAR] sweep complete");
+        Serial.println("[LIDAR] sweep complete");
+    }
 
     if (lidar_scan_motor::isRunning())
     {
