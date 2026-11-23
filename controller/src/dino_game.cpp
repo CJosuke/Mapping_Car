@@ -87,6 +87,11 @@ uint32_t DinoGame::bestScore() const
     return best;
 }
 
+uint32_t DinoGame::highScore(uint8_t difficulty) const
+{
+    return high_[difficulty % kDifficulties];
+}
+
 void DinoGame::begin(Adafruit_ST7789 &tft)
 {
     tft_ = &tft;

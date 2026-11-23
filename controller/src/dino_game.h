@@ -33,6 +33,7 @@ public:
     uint8_t savedCharacter() const { return savedCharacter_; }
     uint8_t savedDifficulty() const { return savedDifficulty_; }
     uint32_t bestScore() const;
+    uint32_t highScore(uint8_t difficulty) const;
     uint32_t totalDeaths() const { return deaths_; }
     void setLanguage(AppLanguage language) { language_ = language; }
 

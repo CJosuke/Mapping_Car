@@ -151,6 +151,7 @@ namespace
     uint8_t gameCharacter = 0;
     uint8_t gameDifficulty = 1;
     uint8_t gameMenuRow = 0;
+    uint8_t gameHelpDifficulty = 1; // starts at Normal
 
     // Home grid: 3 columns x 2 rows. Add a feature by filling the next slot and handling it in
     // openHomeTile(). Empty slots are drawn as dim outlines and are skipped when navigating.
@@ -522,21 +523,34 @@ namespace
         display.setTextColor(ST77XX_YELLOW);
         display.setCursor(12, 44);
         display.print(tr(TextKey::TopScore, currentLanguage));
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_CYAN);
+        display.setCursor(12, 62);
+        display.print("< ");
+        display.print(DinoGame::difficultyName(gameHelpDifficulty, currentLanguage));
+        display.print(" >");
+
         display.setTextSize(4);
         display.setTextColor(ST77XX_WHITE);
-        display.setCursor(12, 62);
-        display.print(dino.bestScore());
+        display.setCursor(12, 84);
+        display.print(dino.highScore(gameHelpDifficulty));
 
         display.setTextSize(2);
         display.setTextColor(ST77XX_YELLOW);
-        display.setCursor(12, 108);
+        display.setCursor(12, 132);
         display.print(tr(TextKey::TotalDeaths, currentLanguage));
         display.setTextSize(4);
         display.setTextColor(ST77XX_WHITE);
-        display.setCursor(12, 126);
+        display.setCursor(12, 150);
         display.print(dino.totalDeaths());
 
         drawRow(180, 40, 3, tr(TextKey::Back, currentLanguage), true);
+
+        display.setTextSize(2);
+        display.setTextColor(ST77XX_YELLOW);
+        display.setCursor(8, 218);
+        display.print(tr(TextKey::LeftRightChanges, currentLanguage));
     }
 
     void renderDisplayMenu()
@@ -1410,6 +1424,7 @@ namespace
             }
             else if (gameMenuRow == 3)
             {
+                gameHelpDifficulty = 1;
                 currentScreen = Screen::GameHelp;
                 menuState.menuNeedsRefresh = true;
             }
@@ -1426,7 +1441,17 @@ namespace
 
     void updateGameHelpFromJoystick()
     {
+        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
+
+        if (abs(xDelta) > JOYSTICK_DEADZONE)
+        {
+            const int direction = (xDelta > 0) ? 1 : -1;
+            gameHelpDifficulty = static_cast<uint8_t>((gameHelpDifficulty + DinoGame::kDifficulties + direction) % DinoGame::kDifficulties);
+            menuState.menuNeedsRefresh = true;
+            delay(200);
+        }
+
         if (switchPressed && !menuState.lastSwitchState)
         {
             currentScreen = Screen::GameMenu;
