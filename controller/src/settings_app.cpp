@@ -3,7 +3,28 @@
 
 namespace
 {
-    constexpr uint8_t kRows = 5; // brightness, saturation, calibration, language, back
+    constexpr uint8_t kRows = 7; // brightness, saturation, calibration, language, gyro tracker, orientation lock, back
+    constexpr int16_t kRowYStart = 28;
+    constexpr int16_t kRowStep = 30;
+    constexpr int16_t kRowHeight = 26;
+}
+
+void SettingsApp::setAccelSample(float ax, float ay, float az, bool available)
+{
+    const bool changed = (accelAvailable_ != available) ||
+                         (fabsf(accelX_ - ax) > 0.02f) ||
+                         (fabsf(accelY_ - ay) > 0.02f) ||
+                         (fabsf(accelZ_ - az) > 0.02f);
+
+    accelAvailable_ = available;
+    accelX_ = ax;
+    accelY_ = ay;
+    accelZ_ = az;
+
+    if (changed && gyroTrackerEnabled_)
+    {
+        needsRefresh_ = true;
+    }
 }
 
 void SettingsApp::begin(Adafruit_ST7789 &display)
@@ -68,11 +89,22 @@ SettingsAction SettingsApp::update(int xDelta, int yDelta, bool switchPressed, i
             needsRefresh_ = true;
             delay(160);
         }
+        else if (selectedRow_ == 4)
+        {
+            gyroTrackerEnabled_ = !gyroTrackerEnabled_;
+            needsRefresh_ = true;
+            delay(160);
+        }
     }
 
     if (switchPressed && !lastSwitchPressed_)
     {
-        if (selectedRow_ == 4)
+        if (selectedRow_ == 5)
+        {
+            orientationLockEnabled_ = !orientationLockEnabled_;
+            needsRefresh_ = true;
+        }
+        else if (selectedRow_ == 6)
         {
             lastSwitchPressed_ = switchPressed;
             return SettingsAction::Back;
@@ -92,16 +124,42 @@ void SettingsApp::render()
         String(tr(TextKey::Saturation, language_)) + ": " + saturation_ + "%",
         String(tr(TextKey::JoystickCalibration, language_)),
         String(tr(TextKey::Language, language_)) + ": " + languageDisplayName(language_, language_),
+        String(tr(TextKey::GyroTracker, language_)) + ": " + tr(gyroTrackerEnabled_ ? TextKey::On : TextKey::Off, language_),
+        String(tr(TextKey::OrientationLock, language_)) + ": " + tr(orientationLockEnabled_ ? TextKey::On : TextKey::Off, language_),
         String(tr(TextKey::Back, language_))};
 
     for (uint8_t i = 0; i < kRows; ++i)
     {
-        drawRow(36 + (i * 40), 34, 2, rows[i], i == selectedRow_);
+        drawRow(kRowYStart + (i * kRowStep), kRowHeight, 2, rows[i], i == selectedRow_);
     }
 
-    const int16_t rowY = 36 + (2 * 40);
+    const int16_t rowY = kRowYStart + (2 * kRowStep);
     display_->setTextSize(1);
     display_->setTextColor(saturate565(0x9CF3, saturation_));
     display_->setCursor(display_->width() - 96, rowY + 22);
     display_->print(tr(TextKey::Unavailable, language_));
+
+    if (gyroTrackerEnabled_)
+    {
+        display_->setTextSize(1);
+        display_->setTextColor(saturate565(ST77XX_YELLOW, saturation_));
+        if (!accelAvailable_)
+        {
+            display_->setCursor(8, 214);
+            display_->print("IMU ");
+            display_->print(tr(TextKey::Unavailable, language_));
+        }
+        else
+        {
+            display_->setCursor(8, 206);
+            display_->print("AX:");
+            display_->print(accelX_, 2);
+            display_->print(" AY:");
+            display_->print(accelY_, 2);
+            display_->setCursor(8, 218);
+            display_->print("AZ:");
+            display_->print(accelZ_, 2);
+            display_->print(" g");
+        }
+    }
 }

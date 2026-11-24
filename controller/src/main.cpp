@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <SPI.h>
+#include <Wire.h>
 #include "ble_serial_client.h"
 #include "dino_game.h"
 #include "mapril_control_app.h"
@@ -8,6 +9,7 @@
 #include "color_utils.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
+#include <math.h>
 
 namespace
 {
@@ -16,6 +18,9 @@ namespace
     constexpr uint8_t JOYSTICK_X_PIN = 34;
     constexpr uint8_t JOYSTICK_Y_PIN = 35;
     constexpr uint8_t JOYSTICK_SWITCH_PIN = 27;
+    constexpr uint8_t CONTROLLER_IMU_SDA_PIN = 26;
+    constexpr uint8_t CONTROLLER_IMU_SCL_PIN = 25;
+    constexpr uint8_t CONTROLLER_IMU_ADDR = 0x68;
     constexpr int JOYSTICK_DEADZONE = 350;
     constexpr int JOYSTICK_CENTER = 2048;
     constexpr int ADC_MAX = 4095;
@@ -67,10 +72,163 @@ namespace
     SettingsApp settingsApp;
     AppLanguage currentLanguage = AppLanguage::English;
     uint8_t uiSaturationPercent = 100;
+    bool imuReady = false;
+    float imuAccelX = 0.0f;
+    float imuAccelY = 0.0f;
+    float imuAccelZ = 0.0f;
+
+    enum class UiOrientation : uint8_t
+    {
+        LandscapeRight,
+        Portrait,
+        LandscapeLeft,
+    };
+
+    UiOrientation uiOrientation = UiOrientation::LandscapeRight;
+    UiOrientation lockedOrientation = UiOrientation::LandscapeRight;
+    bool uiOrientationDirty = false;
+
+    bool imuWriteReg(uint8_t reg, uint8_t value)
+    {
+        Wire.beginTransmission(CONTROLLER_IMU_ADDR);
+        Wire.write(reg);
+        Wire.write(value);
+        return Wire.endTransmission() == 0;
+    }
+
+    bool initControllerImu()
+    {
+        Wire.begin(CONTROLLER_IMU_SDA_PIN, CONTROLLER_IMU_SCL_PIN);
+        if (!imuWriteReg(0x6B, 0x00))
+        {
+            return false;
+        }
+        imuWriteReg(0x1C, 0x00); // accel +/-2g
+        return true;
+    }
+
+    bool readControllerImuAccel(float &ax, float &ay, float &az)
+    {
+        Wire.beginTransmission(CONTROLLER_IMU_ADDR);
+        Wire.write(0x3B);
+        if (Wire.endTransmission(false) != 0)
+        {
+            return false;
+        }
+        if (Wire.requestFrom(static_cast<int>(CONTROLLER_IMU_ADDR), 6) != 6)
+        {
+            return false;
+        }
+
+        const int16_t rawX = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
+        const int16_t rawY = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
+        const int16_t rawZ = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
+
+        ax = static_cast<float>(rawX) / 16384.0f;
+        ay = static_cast<float>(rawY) / 16384.0f;
+        az = static_cast<float>(rawZ) / 16384.0f;
+        return true;
+    }
 
     uint16_t uiColor(uint16_t color)
     {
         return saturate565(color, uiSaturationPercent);
+    }
+
+    int displayRotationFor(UiOrientation orientation)
+    {
+        switch (orientation)
+        {
+        case UiOrientation::LandscapeRight:
+            return 1;
+        case UiOrientation::Portrait:
+            return 0;
+        case UiOrientation::LandscapeLeft:
+        default:
+            return 3;
+        }
+    }
+
+    bool isPortrait(UiOrientation orientation)
+    {
+        return orientation == UiOrientation::Portrait;
+    }
+
+    void remapJoystickDeltaForOrientation(int inX, int inY, int &outX, int &outY)
+    {
+        if (uiOrientation == UiOrientation::LandscapeRight)
+        {
+            outX = inX;
+            outY = inY;
+        }
+        else if (uiOrientation == UiOrientation::Portrait)
+        {
+            // Baseline board rotated CCW 90 deg: right/down deltas are remapped to screen space.
+            outX = -inY;
+            outY = inX;
+        }
+        else
+        {
+            outX = -inX;
+            outY = -inY;
+        }
+    }
+
+    void orientedRawFromPhysicalRaw(int rawX, int rawY, int &orientedX, int &orientedY)
+    {
+        int xDelta = rawX - joystickCenterX;
+        int yDelta = rawY - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
+        orientedX = constrain(joystickCenterX + xDelta, 0, ADC_MAX);
+        orientedY = constrain(joystickCenterY + yDelta, 0, ADC_MAX);
+    }
+
+    UiOrientation detectOrientationFromAccel(float ax, float ay, float az)
+    {
+        constexpr float kCosThreshold = 0.8660254f; // within 30 degrees
+        const float mag = sqrtf((ax * ax) + (ay * ay) + (az * az));
+        if (mag < 0.1f)
+        {
+            return uiOrientation;
+        }
+
+        const float nx = ax / mag;
+        const float ny = ay / mag;
+
+        const float dotLandscapeRight = nx;
+        const float dotPortrait = -ny;
+        const float dotLandscapeLeft = -nx;
+
+        float best = dotLandscapeRight;
+        UiOrientation candidate = UiOrientation::LandscapeRight;
+        if (dotPortrait > best)
+        {
+            best = dotPortrait;
+            candidate = UiOrientation::Portrait;
+        }
+        if (dotLandscapeLeft > best)
+        {
+            best = dotLandscapeLeft;
+            candidate = UiOrientation::LandscapeLeft;
+        }
+
+        if (best >= kCosThreshold)
+        {
+            return candidate;
+        }
+        return uiOrientation;
+    }
+
+    void applyOrientation(UiOrientation orientation)
+    {
+        if (uiOrientation == orientation)
+        {
+            return;
+        }
+
+        uiOrientation = orientation;
+        display.setRotation(displayRotationFor(orientation));
+        uiOrientationDirty = true;
     }
 
     void applyDisplayBrightness(uint8_t percent)
@@ -155,9 +313,7 @@ namespace
 
     // Home grid: 3 columns x 2 rows. Add a feature by filling the next slot and handling it in
     // openHomeTile(). Empty slots are drawn as dim outlines and are skipped when navigating.
-    constexpr uint8_t HOME_COLUMNS = 3;
-    constexpr uint8_t HOME_ROWS = 2;
-    constexpr uint8_t HOME_TILES = HOME_COLUMNS * HOME_ROWS;
+    constexpr uint8_t HOME_TILES = 6;
     constexpr int16_t TILE_SIZE = 96;
     constexpr int16_t TILE_GAP = 8;
     constexpr int16_t GRID_X = 8;
@@ -376,12 +532,18 @@ namespace
     {
         constexpr uint16_t APP_DARK = 0x18C3;
         constexpr uint16_t APP_LIGHT = 0x39E7;
+        const uint8_t columns = isPortrait(uiOrientation) ? 2 : 3;
+        const uint8_t rows = HOME_TILES / columns;
+        const int16_t gridW = (columns * TILE_SIZE) + ((columns - 1) * TILE_GAP);
+        const int16_t gridH = (rows * TILE_SIZE) + ((rows - 1) * TILE_GAP);
+        const int16_t gridX = (display.width() - gridW) / 2;
+        const int16_t gridY = (display.height() - gridH) / 2;
         display.fillScreen(ST77XX_BLACK);
 
         for (uint8_t index = 0; index < HOME_TILES; ++index)
         {
-            const int16_t x = GRID_X + ((index % HOME_COLUMNS) * (TILE_SIZE + TILE_GAP));
-            const int16_t y = GRID_Y + ((index / HOME_COLUMNS) * (TILE_SIZE + TILE_GAP));
+            const int16_t x = gridX + ((index % columns) * (TILE_SIZE + TILE_GAP));
+            const int16_t y = gridY + ((index / columns) * (TILE_SIZE + TILE_GAP));
             const HomeTile &tile = homeTiles[index];
 
             if (tile.active)
@@ -1301,8 +1463,9 @@ namespace
 
     void updateAutonomousSetupFromJoystick()
     {
-        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
-        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         if (abs(yDelta) > JOYSTICK_DEADZONE && abs(yDelta) >= abs(xDelta))
@@ -1389,8 +1552,9 @@ namespace
 
     void updateGameMenuFromJoystick()
     {
-        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
-        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         if (abs(yDelta) > JOYSTICK_DEADZONE && abs(yDelta) >= abs(xDelta))
@@ -1441,7 +1605,9 @@ namespace
 
     void updateGameHelpFromJoystick()
     {
-        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         if (abs(xDelta) > JOYSTICK_DEADZONE)
@@ -1463,7 +1629,10 @@ namespace
     void updateGamePlayingFromJoystick()
     {
         // Stick up (raw value below centre) is positive.
-        const float stickUp = -normalizeAxis(analogRead(JOYSTICK_Y_PIN), joystickCenterY);
+        int orientedRawX = 0;
+        int orientedRawY = 0;
+        orientedRawFromPhysicalRaw(analogRead(JOYSTICK_X_PIN), analogRead(JOYSTICK_Y_PIN), orientedRawX, orientedRawY);
+        const float stickUp = -normalizeAxis(orientedRawY, joystickCenterY);
         const bool buttonDown = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         const bool exitRequested = dino.update(stickUp, buttonDown, millis());
@@ -1567,19 +1736,21 @@ namespace
     // skipped; it stays put at the edge of the grid).
     void moveHomeSelection(int dx, int dy)
     {
-        int column = homeSelected % HOME_COLUMNS;
-        int row = homeSelected / HOME_COLUMNS;
+        const uint8_t columns = isPortrait(uiOrientation) ? 2 : 3;
+        const uint8_t rows = HOME_TILES / columns;
+        int column = homeSelected % columns;
+        int row = homeSelected / columns;
 
         for (int step = 0; step < HOME_TILES; ++step)
         {
             column += dx;
             row += dy;
-            if (column < 0 || column >= HOME_COLUMNS || row < 0 || row >= HOME_ROWS)
+            if (column < 0 || column >= columns || row < 0 || row >= rows)
             {
                 return;
             }
 
-            const uint8_t candidate = static_cast<uint8_t>((row * HOME_COLUMNS) + column);
+            const uint8_t candidate = static_cast<uint8_t>((row * columns) + column);
             if (homeTiles[candidate].active)
             {
                 homeSelected = candidate;
@@ -1610,8 +1781,9 @@ namespace
 
     void updateHomeFromJoystick()
     {
-        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
-        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         int dx = 0;
@@ -1658,7 +1830,7 @@ void setup()
     applyDisplayBrightness(100);
 
     display.init(PANEL_WIDTH, PANEL_HEIGHT);
-    display.setRotation(1); // landscape: 320 x 240
+    display.setRotation(displayRotationFor(uiOrientation));
     Serial.println("[CTRL] ST7789 display ready.");
 
     dino.begin(display);
@@ -1679,6 +1851,8 @@ void setup()
     uiSaturationPercent = settingsApp.saturation();
     maprilApp.setSaturation(uiSaturationPercent);
     applyDisplayBrightness(settingsApp.brightness());
+    imuReady = initControllerImu();
+    logDebug(String("Controller IMU (") + CONTROLLER_IMU_SDA_PIN + "," + CONTROLLER_IMU_SCL_PIN + ") " + (imuReady ? "ready" : "not found"));
 
     display.fillScreen(ST77XX_BLACK);
     drawCentered("AMOS", 6, ST77XX_CYAN, display.height() / 2 - 38);
@@ -1719,6 +1893,44 @@ void loop()
                  BleSerialClient::describeDisconnect(linkReason) + " (reason 0x" + String(linkReason, HEX) + ")");
     }
 
+    static uint32_t lastImuReadMs = 0;
+    if (imuReady && (millis() - lastImuReadMs) >= 80U)
+    {
+        lastImuReadMs = millis();
+        float ax = 0.0f;
+        float ay = 0.0f;
+        float az = 0.0f;
+        if (readControllerImuAccel(ax, ay, az))
+        {
+            imuAccelX = ax;
+            imuAccelY = ay;
+            imuAccelZ = az;
+        }
+    }
+
+    settingsApp.setAccelSample(imuAccelX, imuAccelY, imuAccelZ, imuReady);
+
+    const bool orientationLock = settingsApp.orientationLockEnabled();
+    if (imuReady)
+    {
+        if (orientationLock)
+        {
+            applyOrientation(lockedOrientation);
+        }
+        else
+        {
+            applyOrientation(detectOrientationFromAccel(imuAccelX, imuAccelY, imuAccelZ));
+        }
+    }
+
+    if (uiOrientationDirty)
+    {
+        menuState.menuNeedsRefresh = true;
+        maprilApp.markRefresh();
+        settingsApp.markRefresh();
+        uiOrientationDirty = false;
+    }
+
     if (timeoutOverlayActive)
     {
         if (millis() >= timeoutOverlayUntilMs)
@@ -1745,8 +1957,9 @@ void loop()
     }
     else if (currentScreen == Screen::MaprilControl)
     {
-        const int xRaw = analogRead(JOYSTICK_X_PIN);
-        const int yRaw = analogRead(JOYSTICK_Y_PIN);
+        int xRaw = analogRead(JOYSTICK_X_PIN);
+        int yRaw = analogRead(JOYSTICK_Y_PIN);
+        orientedRawFromPhysicalRaw(xRaw, yRaw, xRaw, yRaw);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
         const MaprilAction action = maprilApp.updateFromJoystick(xRaw, yRaw, switchPressed, JOYSTICK_DEADZONE);
         if (action == MaprilAction::OpenAutonomous)
@@ -1762,14 +1975,22 @@ void loop()
     }
     else if (currentScreen == Screen::Settings)
     {
-        const int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
-        const int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        int xDelta = analogRead(JOYSTICK_X_PIN) - joystickCenterX;
+        int yDelta = analogRead(JOYSTICK_Y_PIN) - joystickCenterY;
+        remapJoystickDeltaForOrientation(xDelta, yDelta, xDelta, yDelta);
         const bool switchPressed = (digitalRead(JOYSTICK_SWITCH_PIN) == LOW);
 
         const uint8_t beforeBrightness = settingsApp.brightness();
         const uint8_t beforeSaturation = settingsApp.saturation();
+        const bool beforeOrientationLock = settingsApp.orientationLockEnabled();
         const AppLanguage before = currentLanguage;
         const SettingsAction action = settingsApp.update(xDelta, yDelta, switchPressed, JOYSTICK_DEADZONE);
+
+        if (!beforeOrientationLock && settingsApp.orientationLockEnabled())
+        {
+            lockedOrientation = uiOrientation;
+            logDebug("Orientation locked at current pose.");
+        }
 
         if (settingsApp.brightness() != beforeBrightness)
         {

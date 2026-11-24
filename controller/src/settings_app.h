@@ -21,6 +21,9 @@ public:
     void clearRefresh() { needsRefresh_ = false; }
     uint8_t brightness() const { return brightness_; }
     uint8_t saturation() const { return saturation_; }
+    bool gyroTrackerEnabled() const { return gyroTrackerEnabled_; }
+    bool orientationLockEnabled() const { return orientationLockEnabled_; }
+    void setAccelSample(float ax, float ay, float az, bool available);
 
     SettingsAction update(int xDelta, int yDelta, bool switchPressed, int deadzone);
     void render();
@@ -35,4 +38,10 @@ private:
     uint8_t selectedRow_ = 0;
     uint8_t brightness_ = 100;
     uint8_t saturation_ = 100;
+    bool gyroTrackerEnabled_ = false;
+    bool orientationLockEnabled_ = false;
+    bool accelAvailable_ = false;
+    float accelX_ = 0.0f;
+    float accelY_ = 0.0f;
+    float accelZ_ = 0.0f;
 };

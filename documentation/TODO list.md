@@ -10,6 +10,11 @@
   - Reproduce and isolate disconnects while motors are powered
   - Validate mitigation under real motor load and keep drive commands responsive
 
+- [ ] Add controller IMU-based orientation mode
+  - Rotate the UI orientation when controller rotation crosses a threshold
+  - Remap joystick directions to the new orientation so controls stay intuitive
+  - Validate smooth orientation transitions with no accidental flips
+
 ## Next up: AMOS RM game square (dino-style runner)
 
 Goal: the next square on the AMOS RM home screen is a small game that mimics the Google dino game, played with the joystick. Up is jump, down is duck, the speed and difficulty rise as the game goes on, the current score shows in the top left while playing, and the high score is kept.
