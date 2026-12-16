@@ -56,6 +56,8 @@ flowchart LR
     CTRL --> CIMU[Controller IMU]
 ```
 
+The robot ESP32 is the central controller: it sends PWM/direction signals to the motor H-bridge, receives TF-Luna data through UART, reads the MPU6050 over I2C, drives the lidar stepper, controls the speaker, and provides/uses BLE for the laptop and handheld controller. The TF-Luna therefore uses UART, not I2C.
+
 The motor supply must not share an unprotected logic rail. A 470–1000 µF bulk capacitor should be near the H-bridge supply input. 100 nF ceramic capacitors are recommended across each motor terminal. Wiring should keep motor-return currents away from BLE, I2C, and sensor traces.
 
 # 4. Libraries and Software Tools

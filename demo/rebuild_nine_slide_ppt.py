@@ -69,6 +69,43 @@ card(s,8.91,1.38,3.75,2.10,"Communication firmware","NimBLE UART • partial-lin
 card(s,.65,3.82,5.88,2.42,"Mapping features","• Stop-point/session state\n• Alternating 360° sweep\n• Scan clearance sectors\n• RAM/CSV map capture\n• Approximate IMU/lidar coordinates",CYAN,11)
 card(s,6.78,3.82,5.88,2.42,"Controller and host features","• AMOS RM app launcher\n• Proportional joystick mixing\n• Settings and localization\n• Dino-run app\n• Python Bleak logger and plots",GREEN,11)
 
+# 4 System diagram
+s=prs.slides.add_slide(prs.slide_layouts[6]); bg(s); title(s,"03 / System Architecture", "How components connect to the ESP32")
+
+# Central MCU
+mc=tx(s,5.05,2.55,3.23,1.05,"ROBOT ESP32\nMain MCU",19,CYAN,True,PP_ALIGN.CENTER)
+mc.vertical_anchor=MSO_ANCHOR.MIDDLE
+
+nodes=[
+    (.55,1.38,2.45,1.05,"MOTOR H-BRIDGE\nGPIO 26, 27, 32, 14",ORANGE),
+    (.55,3.02,2.45,1.05,"TF-LUNA LIDAR\nUART RX 16 / TX 17",GREEN),
+    (.55,4.66,2.45,1.05,"MPU6050 IMU\nI2C SDA 21 / SCL 22",CYAN),
+    (10.32,1.38,2.45,1.05,"SPEAKER\nGPIO 25",ORANGE),
+    (10.32,3.02,2.45,1.05,"SCAN STEPPER\nGPIO 18, 19, 23, 4",GREEN),
+    (10.32,4.66,2.45,1.05,"BLE / MAC / CONTROLLER\nNimBLE UART",CYAN),
+]
+for x,y,w,h,text,color in nodes:
+    sh=tx(s,x,y,w,h,text,13,color,True,PP_ALIGN.CENTER)
+    sh.vertical_anchor=MSO_ANCHOR.MIDDLE
+
+# Power and host callouts
+tx(s,.65,6.22,3.10,.32,"MOTOR SUPPLY + 470–1000 µF",11,GREY,True)
+tx(s,5.05,6.22,3.23,.32,"SHARED GROUND",11,GREY,True,PP_ALIGN.CENTER)
+tx(s,9.58,6.22,3.10,.32,"LOGIC POWER / SENSOR DATA",11,GREY,True,PP_ALIGN.CENTER)
+
+# Connectors
+for x1,y1,x2,y2 in [
+    (3.00,1.90,5.05,2.80),
+    (3.00,3.55,5.05,3.10),
+    (3.00,5.18,5.05,3.35),
+    (8.28,2.80,10.32,1.90),
+    (8.28,3.10,10.32,3.55),
+    (8.28,3.35,10.32,5.18),
+]:
+    line=s.shapes.add_connector(1,Inches(x1),Inches(y1),Inches(x2),Inches(y2))
+    line.line.color.rgb=LIGHT
+    line.line.width=Pt(2)
+
 # 5 CAD chassis
 s=prs.slides.add_slide(prs.slide_layouts[6]); bg(s); title(s,"04 / Mechanical Design", "CAD chassis and physical assembly")
 image(s,DELIVERABLES/"Chasis.png",.65,1.38,5.85,4.55)

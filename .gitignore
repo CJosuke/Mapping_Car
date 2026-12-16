@@ -25,3 +25,7 @@ bluetooth_logs/
 **/__pycache__/
 __pycache__/
 
+
+# Large local demo media
+*.mov
+*.zip
