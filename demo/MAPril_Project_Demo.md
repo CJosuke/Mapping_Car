@@ -1,298 +1,147 @@
-# MAPril — Project Demo
+# MAPril — Demo Presentation Script
 
-## 1. Introduction
+## Slide 1 — Title
 
-**MAPril** is an ESP32-based autonomous mapping robot and handheld controller platform.
+**MAPril**
 
-The project combines:
+**Project member: Arthur Mahu**
 
-- Differential-drive robot movement
-- A lidar scanning platform
-- TF-Luna distance sensing
-- MPU6050 IMU sensing
-- BLE communication
-- A custom ST7789 touchscreen-style controller interface
-- Host-side logging and map visualization
-- Autonomous navigation experiments
+MAPril is an ESP32 robot platform for sensing, differential movement, obstacle mapping, autonomous navigation experiments, BLE control, and a separate handheld controller.
 
----
+Visual: the travel and obstacle maps below show successful sensor-data collection from a real robot run.
 
-## 2. Planning
+## Slide 2 — Motivation
 
-### Project goals
+MAPril addresses the problem of building an understandable, low-cost mobile mapping platform from multiple systems that are difficult to combine: motor control, ranging, heading estimation, steering, wireless communication, and software visualization.
 
-1. Build a mobile sensing robot from practical hardware and modular firmware.
-2. Allow control manually and through autonomous commands.
-3. Record lidar, heading, and position data during mapping sessions.
-4. Separate the robot and handheld controller for independent operation.
-5. Build a usable UI for motion, map, sound, settings, and future apps.
+Specific problems:
 
-### Current component diagram
+- A robot needs to know when motion is working and when it is stalled.
+- A lidar rotation platform needs to associate distance readings with angle.
+- An IMU estimate is needed to place those readings in the same frame.
+- BLE data needs to reach a laptop or controller reliably.
+- A student-built system needs to remain diagnosable when motors, sensors, radio, and power share one platform.
 
-```mermaid
-flowchart LR
-    classDef power fill:#f4a261,stroke:#264653,color:#111;
-    classDef robot fill:#264653,stroke:#264653,color:#fff;
-    classDef sensor fill:#2a9d8f,stroke:#264653,color:#fff;
-    classDef control fill:#457b9d,stroke:#264653,color:#fff;
-    classDef host fill:#8d99ae,stroke:#264653,color:#fff;
+The educational goal is not to make a perfect commercial system; it is to integrate those subsystems and produce evidence of data collection, approximation, and debugging.
 
-    Battery[Battery / Motor Supply]:::power --> Bridge[Motor H-Bridge]:::power
-    Bridge --> Right[Right Motor]:::robot
-    Bridge --> Left[Left Motor]:::robot
+## Slide 3 — Implementation
 
-    ESP[Robot ESP32]:::robot --> Bridge
-    ESP --> Speaker[Speaker]:::robot
+### What was built
 
-    MPU[MPU6050 IMU]:::sensor -->|I2C: SDA 21, SCL 22| ESP
-    Luna[TF-Luna Lidar]:::sensor -->|UART: 16 RX / 17 TX| ESP
-    Stepper[4-Phase Lidar Stepper]:::sensor -->|18, 19, 23, 4| ESP
+- An ESP32 differential-drive robot with four motor H-bridge inputs.
+- A TF-Luna lidar connected over UART.
+- A rotating 4-phase scan platform for the lidar.
+- An MPU6050 IMU for heading and later tilt/orientation values.
+- A speaker and command/sound system.
+- A NimBLE Nordic-UART-style server on the robot.
+- A macOS Bleak-based BLE logger and CSV capture pipeline.
+- A separate ESP32 AMOS RM/ST7789 controller with joystick control.
+- A semi-autonomous scan-and-heading controller.
+- A visualizer that creates travel paths, obstacle maps, and distance distributions.
 
-    ESP <-->|BLE UART: MAPril_Robot| Laptop[macOS + BLE Logger]:::host
-    ESP <-->|BLE UART| Controller[AMOS RM Controller ESP32]:::control
+### How it works
 
-    Controller --> Joy[Joystick]:::control
-    Controller --> Display[ST7789 320x240]:::control
-    Controller --> Cimu[Controller IMU]:::sensor
+1. The laptop or handheld controller sends motion, lidar, sound, mapping, and autonomous commands.
+2. The ESP32 sends signed left/right wheel power to the H-bridge.
+3. TF-Luna and the scan stepper produce range and angle samples.
+4. MPU6050 heading/acceleration estimates provide orientation context.
+5. The map builder combines heading, sweep angle, distance, and approximate travel position.
+6. The laptop logger captures `MAP_BEGIN` through `MAP_END` sessions into CSV data.
+7. Python plotting tools convert the capture into obstacle and travel visualizations.
 
-    Laptop --> CSV[CSV Map Capture]:::host
-    Laptop --> Plot[Map Visualization]:::host
-```
+### Unique solutions beyond tutorials
 
-### Wiring summary
+- Buffered partial BLE command lines instead of assuming notification boundaries are command boundaries.
+- Added alternating lidar sweep direction and sweep-complete acknowledgments.
+- Added soft-start wheel ramps and immediate zero/decels to reduce voltage and radio interruption.
+- Added BLE disconnect reasons, RSSI reporting, and link summaries.
+- Added map fallback behavior and RAM-backed capture when storage or timing failed.
+- Separated robot, controller, and host implementations into different app modules.
+- Added an app launcher, proportional differential joystick mixing, settings, translation support, and a Dino-style game.
+- Used IMU heading plus lidar angle/distance to create obstacle coordinates rather than only displaying raw sensor readings.
 
-| Subsystem | GPIO connections |
-|---|---|
-| Right wheel | IN1 26, IN2 27 |
-| Left wheel | IN1 32, IN2 14 |
-| Speaker | 25 |
-| Robot IMU | SDA 21, SCL 22 |
-| TF-Luna | RX 16, TX 17 |
-| Scan stepper | 18, 19, 23, 4 |
-| Controller joystick | X 34, Y 35, button 27 |
-| Controller display | CS 5, DC 21, RST 22, BL 4 |
-| Controller IMU | SDA 26, SCL 25 |
+## Slide 4 — Challenges and setbacks
 
-The motor supply is separated from the ESP32 logic supply, with a common ground. Motor-decoupling capacitors and a bulk supply capacitor are identified as hardware fixes, not software features.
+### BLE migration
 
----
+The project began with older Bluetooth-style serial assumptions and later migrated to BLE with NimBLE for the robot, controller, and laptop logger. Progress slowed because discovery, characteristic subscription, notification fragmentation, connection intervals, MTUs, reconnects, and the one-client BLE limit all had to be handled together.
 
-## 3. Process
+### Motor power and ESP32 damage
 
-### Development stages
+The motors were a major source of electrical noise. Motor switching disturbed links and could contribute to resets or disconnects. The project also experienced shorting and damage to remaining ESP32 boards because early testing did not have a sufficiently controlled motor and logic power arrangement.
 
-1. **Basic PlatformIO firmware**
-   - ESP32 build environment
-   - GPIO and motor control foundations
+The identified hardware correction is:
 
-2. **Hardware modules**
-   - Differential wheel movement
-   - MPU6050 pose/heading support
-   - TF-Luna UART distance sampling
-   - 4-phase lidar scanning stepper
+- a separate or well-regulated logic supply;
+- common ground with a deliberate motor-current return path;
+- a bulk electrolytic capacitor, approximately 470–1000 µF, near the motor H-bridge supply;
+- 100 nF ceramic capacitors across each motor;
+- short, shielded motor wiring where practical;
+- a supply capable of motor stall current without collapsing ESP32 logic power.
 
-3. **Mapping pipeline**
-   - Session state and stop-point records
-   - RAM-backed map storage/fallback
-   - CSV dump generation
-   - Host visualization scripts
+Software mitigation alone was not enough. Motor soft-start, lower controller power, and BLE logging improved diagnosis but did not replace correct power hardware.
 
-4. **Communication migration**
-   - Replaced Classic Bluetooth approach with NimBLE BLE UART
-   - Added laptop logger, robot BLE server, and controller BLE client
-   - Added partial-line buffering and disconnect diagnostics
+### Handheld controller trial
 
-5. **Controller UI**
-   - Replaced OLED work with ST7789 320×240 UI
-   - Added AMOS RM launcher with app-style tiles
-   - Added proportional differential joystick control
-   - Added MAPril, Dino, and Settings apps
+The AMOS RM controller was built as a separate ESP32 prototype with BLE, a joystick, ST7789 display, and an MPU6050. It worked inconsistently during integrated tests:
 
-6. **Hardware and reliability validation**
-   - Motor soft-start/ramp
-   - Stall and locomotion detection
-   - BLE tuning and power-noise work
+- BLE discovery/reconnect could be unstable.
+- ADC center calibration changed menu and motion behavior.
+- Noise and voltage transients could disconnect it.
+- The controller's current and controller-to-robot timing needed repeated hardware validation.
+- UI, BLE, and motor state had to be coordinated to prevent unwanted movement.
 
----
+The software controller is present and features a structured app system, but it remains a prototype that needs repeated end-to-end hardware testing.
 
-## 4. Setbacks
+### Approximate autonomous behavior
 
-### BLE and power interference
+A semi-autonomous state machine was added. It performs a lidar sweep, records clearance sectors, chooses the strongest clear heading, turns, and can continue toward a target. It also supports obstacle stops and map dump flow.
 
-Motor switching and current spikes caused BLE reliability concerns. The system needed:
+It is demonstrably software-capable, but it is not yet a robust autonomous system:
 
-- Maximum BLE transmit power
-- Longer supervision timeout
-- RSSI/disconnect logging
-- Soft-start motor ramping
-- Lower controller speed limits
-- Hardware capacitor work
-- Common-ground and power-separation review
+- pose drift affects distance and route accuracy;
+- wheel motion and heading are not encoder-closed-loop;
+- vibration and sensor noise affect heading estimates;
+- one 360-degree sweep is not enough to guarantee a safe route;
+- the final hardware power issue limited sustained validation.
 
-### Communication framing
+This section should be described honestly as an in-development semi-autonomous system, not a fully reliable autonomous robot.
 
-BLE notification boundaries do not correspond to complete command lines. Partial `#`, `!`, and `@` commands had to be buffered until newline framing arrived.
+## Slide 5 — Results and future work
 
-### Mapping reliability
+### Evidence of successful data collection
 
-The project encountered repeated scanning, incomplete dumps, and empty/late map payload states. The solution used:
+MAPril was able to collect and export real sensing sessions:
 
-- One-pass sweep control
-- Alternating sweep direction memory
-- RAM-only map fallback behavior
-- MAP_BEGIN/MAP_END capture in the host logger
-- Explicit stop/action logging
+- TF-Luna distances were measured.
+- MPU6050 heading was sampled with the lidar angle.
+- The sweep-step counter gave a useful lidar orientation model.
+- Travel and stop state were associated with the measurements.
+- Laptop capture reconstructed and stored CSV map sessions.
+- Python plotting generated 2D obstacle, 3D obstacle, travel, and distance-histogram views.
 
-### Firmware/build instability
+The resulting position is approximate rather than exact. Using IMU heading, approximate travel motion, and lidar sweep angle, obstacle points could be transformed into a shared origin frame and displayed. That is enough to show recognizable location structure and obstacle trends, although pose drift causes distortion, especially over loops or direction reversals.
 
-The ESP32 PlatformIO toolchain and controller code went through ELF/binary packaging, library, and API compatibility failures. These were resolved through clean rebuilds and compatibility updates.
+### Finished and demonstrated abilities
 
-### Position estimation
+- Manual differential movement.
+- Lidar sweep and distance collection.
+- Session/stop-point map capture.
+- Approximate obstacle/travel plotting.
+- BLE laptop control and logging.
+- Lidar and autonomous scan state logging.
+- Controller UI navigation and app structure.
+- One prototype run of semi-autonomous scan/avoidance behavior.
 
-The IMU double-integrated position estimate is more uncertain than heading information. The map demo therefore emphasizes practical visualization and heading-based sampling rather than pretending the pose estimate is precise.
+### Immediate future work
 
----
+- Replace or supplement IMU pose estimates with wheel encoders and sensor fusion.
+- Rebuild and test the motor power network with correct bulk/local capacitance.
+- Validate BLE only after the power system is stable.
+- Implement continuous live lidar streaming to the controller.
+- Add live controller map occupancy display.
+- Make semi-autonomous navigation closed-loop with safety margins and route verification.
 
-## 5. Compromises
+### Demo conclusion
 
-- **No perfect odometry:** heading is more trusted than accumulated position.
-- **Basic obstacle avoidance:** autonomous logic is functional as an experimental system, not a production navigation stack.
-- **BLE instead of Classic Bluetooth:** BLE required a full protocol stack migration but gave a consistent mobile and controller workflow.
-- **Drawn sprite UI:** custom simple pixel graphics were used instead of a font-heavy or image-heavy UI to conserve flash and RAM.
-- **Landmark-focused demo:** live controller map streaming remains incomplete; laptop capture and CSV visualization are the primary validated mapping presentation.
-- **Software refinements before final hardware:** several BLE, motor, and lidar fixes remain marked for complete hardware validation.
-- **Joystick and IMU mapping:** orientation support is being designed around gravity-vector thresholds and joystick remapping rather than expensive sensor-fusion libraries.
-
----
-
-## 6. Finished Results
-
-### Robot firmware
-
-- Differential wheel control with soft-start
-- Three controller speed levels
-- TF-Luna lidar sampling
-- MPU6050 support
-- Speaker actions
-- Alternating one-pass lidar sweep behavior
-- BLE UART command server
-- Autonomous command handling
-- Map session dump support
-- Stall and locomotion logging
-
-### Handheld controller
-
-- 320×240 ST7789 UI
-- AMOS RM launcher concept
-- MAPril robot-control app
-- Dino-run game app
-- Settings app
-- English, Spanish, and Kiswahili UI strings
-- Brightness control
-- Saturation control
-- Orientation lock setting
-- Controller accelerometer/IMU live tracker work
-- Reusable app-style project structure
-
-### Computer tools
-
-- macOS Bleak-based BLE logger
-- Robot discovery and connection handling
-- Keyboard command interface
-- Session log capture
-- MAP_BEGIN/MAP_END CSV capture
-- Map plotting/visualization script
-- Legacy command-line flag compatibility
-
----
-
-## 7. Features Demonstrated
-
-### Manual control
-
-The operator can command forward, reverse, left/right turns, stop, and three speed levels through the handheld controller or laptop logger.
-
-### Mapping
-
-The robot combines:
-
-- TF-Luna range points
-- IMU heading
-- Lidar stepper angle
-- Mapping session state
-- CSV dump output
-
-### Autonomous experiments
-
-The robot accepts a target distance, performs obstacle-aware scans, turns toward clear sectors, and stops or reports completion.
-
-### Controller app layout
-
-The AMOS RM home screen contains three active app tiles:
-
-- **MAPril control** — robot motion and features
-- **Dino run** — independent runner game
-- **Settings** — display, language, IMU, and orientation options
-
-Other home slots remain available for later apps.
-
-### Hardware diagnostics
-
-The project logs:
-
-- BLE disconnect reasons
-- RSSI/link behavior
-- Reset reasons
-- Lidar sweep completion
-- Autonomous action/state changes
-- Locomotion/stall state
-
----
-
-## 8. Future Improvements
-
-### Highest priority
-
-- Final laptop BLE discovery/reconnect reliability validation
-- Motor-noise and disconnect validation with the recommended capacitors
-- Live controller map rendering
-- Continuous lidar sweeps in motion mode
-- Robust IMU position estimation
-- Real-time orientation switching and joystick remapping validation
-
-### Robotics
-
-- Closed-loop heading control
-- Faster and repeatable obstacle avoidance
-- Waypoint navigation
-- EKF or complementary filter fusion
-- Wheel encoder odometry
-- Battery voltage monitoring
-- Motor current sensing
-- Mechanical stabilization of the lidar mast
-
-### Software
-
-- Persistent settings storage
-- Controller settings brightness/contrast hardware validation
-- Per-difficulty Dino highscores and help browser
-- Binary BLE map protocol
-- Controller map occupancy grid
-- Error recovery after BLE reconnect
-- Automated hardware test reports
-
-### Physical hardware
-
-- Shielded motor wiring
-- 470–1000 µF motor-supply bulk capacitor
-- 100 nF ceramics across motor terminals
-- Separate regulated ESP32 power rail
-- PCB/controller enclosure
-- Cable strain relief
-- Motor and sensor EMI protection
-
----
-
-## Demo Summary
-
-MAPril has progressed from a GPIO-based ESP32 robot to a modular sensing, communication, mapping, and handheld-controller platform. The strongest validated pieces are motor control, modular firmware, BLE architecture, custom controller UI, and host-side map capture. The remaining work is mainly hardware reliability, pose accuracy, live map streaming, and end-to-end autonomous validation.
+MAPril reached meaningful data collection and produced real mapped outputs. It also showed why the final autonomous and controller reliability milestones depend on electrical isolation, common ground, motion estimation, and repeated hardware validation—not just firmware.

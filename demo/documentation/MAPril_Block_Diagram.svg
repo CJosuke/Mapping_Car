@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850">
+<rect width="1400" height="850" fill="#13202e"/><g font-family="Arial" font-size="26" fill="#fff">
+<rect x="80" y="230" width="220" height="100" rx="18" fill="#f4a261"/><text x="190" y="275" text-anchor="middle">Motor Supply</text><text x="190" y="310" text-anchor="middle">470–1000 µF</text>
+<rect x="380" y="230" width="220" height="100" rx="18" fill="#264653"/><text x="490" y="275" text-anchor="middle">H-Bridge</text><text x="490" y="310" text-anchor="middle">Motor Driver</text>
+<rect x="680" y="80" width="260" height="150" rx="18" fill="#264653"/><text x="810" y="125" text-anchor="middle">Robot ESP32</text><text x="810" y="160" text-anchor="middle">BLE / UART / I2C</text><text x="810" y="195" text-anchor="middle">PWM / GPIO</text>
+<rect x="1040" y="80" width="280" height="100" rx="18" fill="#2a9d8f"/><text x="1180" y="125" text-anchor="middle">TF-Luna</text><text x="1180" y="160" text-anchor="middle">16 RX / 17 TX</text>
+<rect x="1040" y="210" width="280" height="100" rx="18" fill="#2a9d8f"/><text x="1180" y="255" text-anchor="middle">MPU6050</text><text x="1180" y="290" text-anchor="middle">SDA 21 / SCL 22</text>
+<rect x="1040" y="340" width="280" height="100" rx="18" fill="#2a9d8f"/><text x="1180" y="385" text-anchor="middle">Scan Stepper</text><text x="1180" y="420" text-anchor="middle">18 / 19 / 23 / 4</text>
+<rect x="680" y="560" width="260" height="150" rx="18" fill="#457b9d"/><text x="810" y="605" text-anchor="middle">AMOS RM Controller</text><text x="810" y="640" text-anchor="middle">Joystick / ST7789</text><text x="810" y="675" text-anchor="middle">BLE Client / IMU</text>
+<rect x="1040" y="560" width="280" height="150" rx="18" fill="#8d99ae"/><text x="1180" y="605" text-anchor="middle">macOS Logger</text><text x="1180" y="640" text-anchor="middle">Bleak / CSV / plots</text>
+<line x1="300" y1="280" x2="380" y2="280" stroke="#d2d8e2" stroke-width="6"/><line x1="600" y1="280" x2="680" y2="155" stroke="#d2d8e2" stroke-width="6"/><line x1="940" y1="155" x2="1040" y2="130" stroke="#d2d8e2" stroke-width="6"/><line x1="940" y1="155" x2="1040" y2="260" stroke="#d2d8e2" stroke-width="6"/><line x1="940" y1="155" x2="1040" y2="390" stroke="#d2d8e2" stroke-width="6"/><line x1="810" y1="230" x2="810" y2="560" stroke="#d2d8e2" stroke-width="6"/><line x1="940" y1="635" x2="1040" y2="635" stroke="#d2d8e2" stroke-width="6"/><text x="820" y="790" text-anchor="middle" fill="#46bed2">Shared ground • isolated motor supply • BLE UART</text>
+</g></svg>
