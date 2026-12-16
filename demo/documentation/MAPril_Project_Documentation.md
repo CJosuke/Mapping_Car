@@ -226,3 +226,27 @@ The repository did not contain a supplied physical overview photo. Insert the fo
 - 2D obstacle map: `images/obstacle_map_2d_190750.png`
 - 3D obstacle map: `images/obstacle_map_3d_190750.png`
 - Distance histogram: `images/distance_histogram_190750.png`
+
+
+# Appendix C — Physical Prototype, PCB, and Demo Video
+
+## Early physical prototype
+
+The image [`MAPril inside.jpeg`](MAPril%20inside.jpeg) shows an early physical stage of MAPril. It is useful for documenting the iteration process: motors, stepper hardware, wiring, ESP32 modules, and sensor/controller boards were being installed and tested while the software architecture was still changing.
+
+## PCB prototype
+
+The image [`PCB.jpeg`](PCB.jpeg) shows one PCB/prototyping-board stage of the controller or peripheral wiring. It documents the soldered hardware, wiring connections, and the transition from loose breadboard-style connections toward a more organized assembly.
+
+## Movement demonstration video
+
+The 91-second [`Movement.mov`](Movement.mov) file is the primary robot movement demo video. It provides visible evidence of chassis movement, motor behavior, and the completed mechanical/enclosure stage. The poster image [`movement_demo.jpg`](movement_demo.jpg) is used as the clickable preview in the presentation.
+
+The movement demo should be described honestly: it demonstrates motor and chassis motion, while later BLE/power and encoder work still determines repeatable autonomous reliability.
+
+## Additional early renditions
+
+- [`First rendition.mov`](First%20rendition.mov) — an early project rendition.
+- [`First rendition 2.mov`](First%20rendition%202.mov) — a later or alternate early rendition.
+
+These files document the process of reaching the current platform and should remain available for comparison between prototype stages.
