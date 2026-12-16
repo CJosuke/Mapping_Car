@@ -1,6 +1,8 @@
 from pathlib import Path
 import shutil
 import zipfile
+import subprocess
+import sys
 
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -298,6 +300,7 @@ card(slide, 6.40, 4.35, 6.25, 1.82, 'Next priorities', 'Correct motor/logic powe
 
 PRS_PATH = PPT_PATH
 prs.save(PRS_PATH)
+subprocess.run([sys.executable, str(OUT / "rebuild_demo_ppt.py")], check=True)
 
 # Documentation Markdown
 DOC_MD = '''# MAPril — Project Documentation
