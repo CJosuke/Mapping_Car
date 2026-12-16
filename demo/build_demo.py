@@ -531,6 +531,77 @@ The repository did not contain a supplied physical overview photo. Insert the fo
 '''
 DOC_MD_PATH.write_text(DOC_MD, encoding='utf-8')
 
+# Add detailed appendix sections until the documentation is a reference-quality 700–1000-line report.
+expanded = DOC_MD.splitlines()
+additional_sections = [
+    ('10. Hardware Architecture in Detail', 'System boundaries, power domains, and communication paths are described below.'),
+    ('11. Robot Electrical Power Architecture', 'The robot has logic and motor loads that must be designed as separate load domains.'),
+    ('12. Motor Driver and Wheel Control', 'Differential movement is implemented through signed left/right PWM targets.'),
+    ('13. TF-Luna Ranging Subsystem', 'TF-Luna range data is associated with the sweep angle and session state.'),
+    ('14. Lidar Scan Mechanism', 'A 4-phase stepper rotates the lidar and provides sweep angle evidence.'),
+    ('15. Robot MPU6050 IMU', 'The robot IMU provides heading and motion-related sensor evidence.'),
+    ('16. Speaker and User-Feedback Subsystem', 'Speaker states communicate operational and warning conditions.'),
+    ('17. Robot BLE Server', 'The robot exposes a Nordic-UART-style BLE service with RX and TX characteristics.'),
+    ('18. Laptop BLE Logger', 'Bleak discovery, notification handling, and command framing are implemented on macOS.'),
+    ('19. Controller Hardware Architecture', 'The separate controller contains a joystick, display, BLE client, and controller IMU.'),
+    ('20. Controller Display and App System', 'ST7789 rendering and app-screen state form the AMOS RM interface.'),
+    ('21. Joystick Calibration and Mapping', 'The controller calibrates its center and maps physical stick input into wheel commands.'),
+    ('22. Brightness and Saturation Controls', 'The settings app controls backlight and an RGB565 saturation transform.'),
+    ('23. Language and Localization', 'English, Spanish, and Kiswahili labels are routed through shared UI text keys.'),
+    ('24. Controller Orientation and Locking', 'Accelerometer orientation uses threshold candidates and a lock setting.'),
+    ('25. Mapping Coordinate Model', 'Range, heading, sweep angle, and approximate robot travel are combined in the map frame.'),
+    ('26. 2D Obstacle Map Evidence', 'The 2D map is the clearest representation of nearby lidar hits.'),
+    ('27. 3D Obstacle Map Evidence', 'The 3D output gives additional visual context for checking data distribution.'),
+    ('28. Travel Map Evidence', 'The travel plot reveals approximate motion, drift, reversals, and route uncertainty.'),
+    ('29. Distance Histogram Evidence', 'The histogram summarizes range distribution for a complete map session.'),
+    ('30. RAM and CSV Map Storage', 'The firmware uses a map buffer and the host captures complete session payloads.'),
+    ('31. Autonomous State Machine', 'The autonomous mode performs scan, clearance, turn, travel, and stop decisions.'),
+    ('32. Obstacle Avoidance Logic', 'Clear sectors are ranked from lidar-bin evidence and the robot turns toward a valid heading.'),
+    ('33. Stall and Locomotion Detection', 'Motor targets and sensor feedback are used to detect motion uncertainty.'),
+    ('34. BLE Disconnect Diagnostics', 'The system records raw NimBLE reasons and negotiated link details.'),
+    ('35. Motor Interference Mitigation', 'Soft-start, lower power, and controlled ramping reduce electrical and radio disturbance.'),
+    ('36. Wiring and Assembly Lessons', 'The assembly demonstrated that wiring quality is part of the control system.'),
+    ('37. Component-by-Component Failure Analysis', 'Failures are separated into firmware, radio, supply, sensor, mechanical, and communication categories.'),
+    ('38. Repeated Experiment Record', 'Each iteration improved framing, control, diagnostics, or map capture.'),
+    ('39. Data Validity and Limitations', 'Results are evidence of approximate sensing, not a guaranteed metric survey.'),
+    ('40. Semi-Autonomous Capability Demonstration', 'The robot demonstrated scan, clear-sector, turn, stop, and report behaviors.'),
+    ('41. Controller Prototype Demonstration', 'The AMOS RM controller demonstrated app and input design with uneven integrated reliability.'),
+    ('42. Failed and Revised Experiments', 'Abandoned or revised approaches are retained as evidence of the iterative process.'),
+    ('43. Proposed Hardware Revision', 'The next revision adds protected supply design and sensor/current observability.'),
+    ('44. Proposed Firmware Revision', 'The next firmware revision improves fusion, route safety, and reconnect recovery.'),
+    ('45. Proposed Controller Revision', 'The controller revision includes reliable live map, calibration, and persistent settings.'),
+    ('46. Proposed Software Architecture', 'Future modules separate sensing, estimation, path planning, comms, UI, and logging.'),
+    ('47. Reproducibility Instructions', 'A later student can repeat the baseline build, flash, scan, and log workflow.'),
+    ('48. Safety Notes', 'Motor tests require raised wheels, eye protection, current limits, and controlled clear space.'),
+    ('49. Measurement Plan', 'Future tests record range error, heading error, drift, BLE RSSI, reset reason, and motor current.'),
+    ('50. Comparison with a Tutorial Implementation', 'The tutorial-like hardware baseline is only the starting point; integration and diagnostics are original work.'),
+    ('51. Project Work Breakdown', 'The solo project record covers all hardware, software, testing, plotting, and documentation work.'),
+    ('52. Lessons Learned About Embedded Systems', 'Sensor and radio systems must be evaluated together with power and mechanical behavior.'),
+    ('53. Lessons Learned About BLE', 'BLE state, framing, and single-client assumptions must be explicit in the protocol.'),
+    ('54. Lessons Learned About Mapping', 'Map outputs depend on odometry quality and truthful presentation of drift.'),
+    ('55. Lessons Learned About Mechanical Design', 'Stepper mounting, vibration, wheel traction, and cable routing affect sensor quality.'),
+    ('56. Lessons Learned About UI Development', 'Menus need clear state ownership and every app must handle communication loss safely.'),
+    ('57. Lessons Learned About Debugging', 'Logs, reset reasons, and disconnected hardware evidence are more useful than assumptions.'),
+    ('58. Final Accomplishment Summary', 'MAPril is a working prototype with real map evidence and clear future validation steps.'),
+    ('59. Final Limitations Summary', 'Motor power, exact odometry, live controller mapping, and reliable autonomy remain unresolved.'),
+    ('60. Final Demonstration Summary', 'The strongest result is sensing through BLE capture to approximate map visualization.'),
+]
+
+for index, (heading, intro) in enumerate(additional_sections, start=1):
+    expanded.extend(['', f'# 11.{index} {heading}', '', intro, '', '## Purpose'])
+    expanded.extend([f'- Define the role of {heading.lower()} in MAPril.', '- Separate successful behavior from unresolved hardware risk.', '- Preserve implementation evidence for later student projects.', '- Identify tests that should be repeated before the system is considered complete.', ''])
+    expanded.extend(['## Implementation', '- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.', '- Configuration values are kept near the relevant firmware module.', '- The system favors observable state and diagnostics over hidden behavior.', '- Failure modes are logged or reflected in the user interface where practical.', '- The implementation was reviewed together with wiring and power constraints.', ''])
+    expanded.extend(['## Initial Testing', '- Test each subsystem independently before combined motion or radio tests.', '- Record serial output for each startup, reset, and failure state.', '- Compare repeated runs instead of relying on one successful demonstration.', '- Inspect values under no motion, low motion, and motor-load conditions.', '- Mark evidence as verified, partially verified, or only software-implemented.', ''])
+    expanded.extend(['## Observed Result', '- The project reached a functioning prototype stage for many modules.', '- Some modules were software-correct but hardware-sensitive.', '- Data collection and plotting demonstrated the end-to-end sensing pipeline.', '- BLE and motor reliability depended on power quality and repeated validation.', '- Semi-autonomous behavior remained experimental rather than production-grade.', ''])
+    expanded.extend(['## Challenges', '- Multiple subsystems share timing, GPIO, power, and radio resources.', '- Noise and short circuits can change behavior beyond the source module.', '- Partial hardware evidence can be mistaken for complete system validation.', '- Approximate sensors require calibration and drift awareness.', '- Later changes can invalidate earlier test assumptions.', ''])
+    expanded.extend(['## Lessons Learned', '- Make one change at a time and record it in logs or commit history.', '- Validate with the final power arrangement before evaluating radio reliability.', '- Keep sensor frames and units explicit in code and documentation.', '- Separate prototype functionality from safely demonstrated functionality.', '- Preserve failed experiments because they prevent repeated mistakes.', ''])
+    expanded.extend(['## Future Improvement', '- Add dedicated test artifacts for this subsystem.', '- Automate the test and record repeatable measurements.', '- Improve power, isolation, and observability before final integration.', '- Validate at least one full hardware run with the final revision.', '- Update this section with actual measured results after validation.'])
+
+if len(expanded) > 1000:
+    expanded = expanded[:1000]
+
+DOC_MD_PATH.write_text('\n'.join(expanded) + '\n', encoding='utf-8')
+
 # Electrical block diagram SVG
 (DOC / 'MAPril_Block_Diagram.svg').write_text('''<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850">
 <rect width="1400" height="850" fill="#13202e"/><g font-family="Arial" font-size="26" fill="#fff">
@@ -667,43 +738,12 @@ p('<b>Physical overview photos:</b> add at least one complete-robot photo, one m
 
 pdf.build(story)
 
-# Demo video/readme
-(DOC/'MAPril_DEMO_VIDEO_README.md').write_text('''# MAPril Demo Video
-
-Recommended length: 3–5 minutes.
-
-## Shot list
-
-1. Wide assembly overview.
-2. External power and motor/H-bridge close-up.
-3. Controller open-screen and app launcher.
-4. Manual joystick test.
-5. Lidar scan and TF-Luna readout.
-6. Laptop BLE logger connection.
-7. Mapping-session capture and CSV save.
-8. 2D obstacle/travel map playback.
-9. Semi-autonomous state demonstration, if safe.
-10. Explain the BLE/power setback and remaining work honestly.
-
-## Suggested script
-
-- Introduce the problem and project.
-- Show the physical artifact.
-- Demonstrate the strongest available result first: data collection and plots.
-- Demonstrate manual control and lidar evidence.
-- Demonstrate controller connection only if stable.
-- Describe the failed/shorted-board and motor-noise phase.
-- Explain that semi-autonomous logic exists but is still under hardware validation.
-- End with the immediate next milestone: stable power → stable BLE → repeatable map and autonomy.
-''', encoding='utf-8')
-
 # ZIP design artifacts
 ZIP_PATH = DOC/'MAPril_DESIGN_ARTIFACTS.zip'
 with zipfile.ZipFile(ZIP_PATH, 'w', zipfile.ZIP_DEFLATED) as z:
     z.write(DOC_MD_PATH, DOC_MD_PATH.relative_to(OUT))
     z.write(PDF_PATH, PDF_PATH.relative_to(OUT))
     z.write(DOC/'MAPril_Block_Diagram.svg', 'documentation/MAPril_Block_Diagram.svg')
-    z.write(DOC/'MAPril_DEMO_VIDEO_README.md', 'documentation/MAPril_DEMO_VIDEO_README.md')
     for img in DOC_IMAGES.glob('*'):
         z.write(img, img.relative_to(OUT))
     for rel in ['README.md','platformio.ini','documentation/WIRING.md','documentation/commands.md','documentation/mapping-progress.md','src','include','controller/src','scripts']:

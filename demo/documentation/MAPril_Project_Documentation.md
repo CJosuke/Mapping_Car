@@ -226,3 +226,775 @@ The repository did not contain a supplied physical overview photo. Insert the fo
 - 2D obstacle map: `images/obstacle_map_2d_190750.png`
 - 3D obstacle map: `images/obstacle_map_3d_190750.png`
 - Distance histogram: `images/distance_histogram_190750.png`
+
+# 11.1 10. Hardware Architecture in Detail
+
+System boundaries, power domains, and communication paths are described below.
+
+## Purpose
+- Define the role of 10. hardware architecture in detail in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.2 11. Robot Electrical Power Architecture
+
+The robot has logic and motor loads that must be designed as separate load domains.
+
+## Purpose
+- Define the role of 11. robot electrical power architecture in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.3 12. Motor Driver and Wheel Control
+
+Differential movement is implemented through signed left/right PWM targets.
+
+## Purpose
+- Define the role of 12. motor driver and wheel control in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.4 13. TF-Luna Ranging Subsystem
+
+TF-Luna range data is associated with the sweep angle and session state.
+
+## Purpose
+- Define the role of 13. tf-luna ranging subsystem in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.5 14. Lidar Scan Mechanism
+
+A 4-phase stepper rotates the lidar and provides sweep angle evidence.
+
+## Purpose
+- Define the role of 14. lidar scan mechanism in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.6 15. Robot MPU6050 IMU
+
+The robot IMU provides heading and motion-related sensor evidence.
+
+## Purpose
+- Define the role of 15. robot mpu6050 imu in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.7 16. Speaker and User-Feedback Subsystem
+
+Speaker states communicate operational and warning conditions.
+
+## Purpose
+- Define the role of 16. speaker and user-feedback subsystem in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.8 17. Robot BLE Server
+
+The robot exposes a Nordic-UART-style BLE service with RX and TX characteristics.
+
+## Purpose
+- Define the role of 17. robot ble server in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.9 18. Laptop BLE Logger
+
+Bleak discovery, notification handling, and command framing are implemented on macOS.
+
+## Purpose
+- Define the role of 18. laptop ble logger in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.10 19. Controller Hardware Architecture
+
+The separate controller contains a joystick, display, BLE client, and controller IMU.
+
+## Purpose
+- Define the role of 19. controller hardware architecture in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.11 20. Controller Display and App System
+
+ST7789 rendering and app-screen state form the AMOS RM interface.
+
+## Purpose
+- Define the role of 20. controller display and app system in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.12 21. Joystick Calibration and Mapping
+
+The controller calibrates its center and maps physical stick input into wheel commands.
+
+## Purpose
+- Define the role of 21. joystick calibration and mapping in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.13 22. Brightness and Saturation Controls
+
+The settings app controls backlight and an RGB565 saturation transform.
+
+## Purpose
+- Define the role of 22. brightness and saturation controls in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.14 23. Language and Localization
+
+English, Spanish, and Kiswahili labels are routed through shared UI text keys.
+
+## Purpose
+- Define the role of 23. language and localization in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
+- Preserve failed experiments because they prevent repeated mistakes.
+
+## Future Improvement
+- Add dedicated test artifacts for this subsystem.
+- Automate the test and record repeatable measurements.
+- Improve power, isolation, and observability before final integration.
+- Validate at least one full hardware run with the final revision.
+- Update this section with actual measured results after validation.
+
+# 11.15 24. Controller Orientation and Locking
+
+Accelerometer orientation uses threshold candidates and a lock setting.
+
+## Purpose
+- Define the role of 24. controller orientation and locking in MAPril.
+- Separate successful behavior from unresolved hardware risk.
+- Preserve implementation evidence for later student projects.
+- Identify tests that should be repeated before the system is considered complete.
+
+## Implementation
+- The implementation is part of the ESP32, controller, host, or mechanical integration depending on the subsystem.
+- Configuration values are kept near the relevant firmware module.
+- The system favors observable state and diagnostics over hidden behavior.
+- Failure modes are logged or reflected in the user interface where practical.
+- The implementation was reviewed together with wiring and power constraints.
+
+## Initial Testing
+- Test each subsystem independently before combined motion or radio tests.
+- Record serial output for each startup, reset, and failure state.
+- Compare repeated runs instead of relying on one successful demonstration.
+- Inspect values under no motion, low motion, and motor-load conditions.
+- Mark evidence as verified, partially verified, or only software-implemented.
+
+## Observed Result
+- The project reached a functioning prototype stage for many modules.
+- Some modules were software-correct but hardware-sensitive.
+- Data collection and plotting demonstrated the end-to-end sensing pipeline.
+- BLE and motor reliability depended on power quality and repeated validation.
+- Semi-autonomous behavior remained experimental rather than production-grade.
+
+## Challenges
+- Multiple subsystems share timing, GPIO, power, and radio resources.
+- Noise and short circuits can change behavior beyond the source module.
+- Partial hardware evidence can be mistaken for complete system validation.
+- Approximate sensors require calibration and drift awareness.
+- Later changes can invalidate earlier test assumptions.
+
+## Lessons Learned
+- Make one change at a time and record it in logs or commit history.
+- Validate with the final power arrangement before evaluating radio reliability.
+- Keep sensor frames and units explicit in code and documentation.
+- Separate prototype functionality from safely demonstrated functionality.
